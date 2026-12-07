@@ -153,6 +153,32 @@ class Mux(Component):
         return {"bits": self.bits}
 
 
+class DMux(Component):
+    """1:2 demultiplexer: ``in`` goes to ``b`` when ``sel`` is high, else
+    to ``a``; the other output reads 0."""
+
+    type = "dmux"
+    input_pins = ("in", "sel")
+    output_pins = ("a", "b")
+
+    def __init__(self, id: str, label: str | None = None, bits: int = 4) -> None:
+        self.bits = _check_bits(bits, "dmux")
+        super().__init__(id, label)
+
+    def evaluate(self, time: int) -> dict[str, Value]:
+        value = self.inputs["in"]
+        zero = self._zero("out", "a")  # bool for 1-bit, else N zero bits
+        if self.inputs["sel"]:
+            return {"a": zero, "b": value}
+        return {"a": value, "b": zero}
+
+    def pin_width(self, kind: str, pin: str) -> int:
+        return self.bits if pin in {"in", "a", "b"} else 1
+
+    def _extra_json(self) -> dict:
+        return {"bits": self.bits}
+
+
 BUS_TYPES: dict[str, type[Component]] = {
     "merge": Merge,
     "split": Split,
@@ -162,6 +188,7 @@ BUS_TYPES: dict[str, type[Component]] = {
     "xor_n": BusXOR,
     "adder": Adder,
     "mux": Mux,
+    "dmux": DMux,
 }
 
 BUS_TYPES_WITH_BITS = set(BUS_TYPES)

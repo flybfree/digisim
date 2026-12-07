@@ -47,6 +47,7 @@ const PALETTE = [
       ["not_n", "NOT▸"],
       ["adder", "Adder"],
       ["mux", "Mux"],
+      ["dmux", "DMux"],
     ],
   },
 ];
@@ -593,7 +594,7 @@ function showInspector(selection) {
     }
 
     if (
-      ["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux"].includes(
+      ["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux", "dmux"].includes(
         comp.type
       )
     ) {

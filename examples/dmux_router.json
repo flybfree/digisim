@@ -1,0 +1,16 @@
+{
+  "name": "DMUX Router",
+  "components": [
+    { "id": "d", "type": "input", "label": "D", "width": 4 },
+    { "id": "sel", "type": "input", "label": "Sel" },
+    { "id": "dm", "type": "dmux", "label": "DMUX", "bits": 4 },
+    { "id": "oa", "type": "output", "label": "Out A", "width": 4 },
+    { "id": "ob", "type": "output", "label": "Out B", "width": 4 }
+  ],
+  "wires": [
+    { "from": ["d", "out"], "to": ["dm", "in"] },
+    { "from": ["sel", "out"], "to": ["dm", "sel"] },
+    { "from": ["dm", "a"], "to": ["oa", "in"] },
+    { "from": ["dm", "b"], "to": ["ob", "in"] }
+  ]
+}

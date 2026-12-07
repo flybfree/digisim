@@ -145,3 +145,52 @@ def test_legacy_bool_value_still_loads():
     )
     assert circuit.component("a").value == 1
     assert circuit.component("a").width == 1
+
+def test_dmux_routes_by_select():
+    from digisim.buses import DMux
+
+    d = Constant("d", value=9, width=4)
+    sel = Input("sel")
+    oa = Output("oa", width=4)
+    ob = Output("ob", width=4)
+    circuit, sim = sim_for(
+        [d, sel, DMux("dm", bits=4), oa, ob],
+        [
+            Wire("d", "out", "dm", "in"),
+            Wire("sel", "out", "dm", "sel"),
+            Wire("dm", "a", "oa", "in"),
+            Wire("dm", "b", "ob", "in"),
+        ],
+    )
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["oa.out"] == 9 and snap["ob.out"] == 0
+    circuit.set_input("sel", 1)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["oa.out"] == 0 and snap["ob.out"] == 9
+
+
+def test_single_bit_dmux():
+    from digisim.buses import DMux
+
+    d = Constant("d", value=1, width=1)
+    sel = Input("sel")
+    oa = Output("oa")
+    ob = Output("ob")
+    circuit, sim = sim_for(
+        [d, sel, DMux("dm", bits=1), oa, ob],
+        [
+            Wire("d", "out", "dm", "in"),
+            Wire("sel", "out", "dm", "sel"),
+            Wire("dm", "a", "oa", "in"),
+            Wire("dm", "b", "ob", "in"),
+        ],
+    )
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["oa.out"] is True and snap["ob.out"] is False
+    circuit.set_input("sel", 1)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["oa.out"] is False and snap["ob.out"] is True

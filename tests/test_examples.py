@@ -104,3 +104,16 @@ def test_full_adder_example():
     snap = circuit.signal_snapshot()
     assert snap["S.out"] is False
     assert snap["Cout.out"] is True
+
+
+def test_dmux_router_example():
+    circuit = Circuit.from_file(EXAMPLES / "dmux_router.json")
+    sim = Simulation(circuit)
+    circuit.set_input("d", 6)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["oa.out"] == 6 and snap["ob.out"] == 0
+    circuit.set_input("sel", 1)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["oa.out"] == 0 and snap["ob.out"] == 6

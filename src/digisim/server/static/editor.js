@@ -62,6 +62,8 @@ export function pinsFor(comp, defs) {
       return { in: ["a", "b", "cin"], out: ["sum", "cout"] };
     case "mux":
       return { in: ["a", "b", "sel"], out: ["out"] };
+    case "dmux":
+      return { in: ["in", "sel"], out: ["a", "b"] };
     default:
       return PINS[comp.type] || { in: [], out: [] };
   }
@@ -93,6 +95,8 @@ export function busPinsFor(comp, defs) {
       return new Set(["a", "b", "sum"]);
     case "mux":
       return new Set(["a", "b", "out"]);
+    case "dmux":
+      return new Set(["in", "a", "b"]);
     case "input":
     case "constant":
       return new Set((comp.width ?? 1) > 1 ? ["out"] : []);
@@ -111,7 +115,7 @@ export function pinWidthFor(comp, pin, defs) {
   if (comp.type === "input" || comp.type === "constant" || comp.type === "output") {
     return busPinsFor(comp, defs).has(pin) ? comp.width ?? 1 : 1;
   }
-  if (["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux"].includes(comp.type)) {
+  if (["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux", "dmux"].includes(comp.type)) {
     return busPinsFor(comp, defs).has(pin) ? comp.bits ?? 4 : 1;
   }
   return 1;
@@ -150,7 +154,7 @@ const ANSI_BOX_LABEL = {
 };
 // Display labels for parts whose type name is ugly.
 const FALLBACK_LABEL = {
-  merge: "MERGE", split: "SPLIT", mux: "MUX", adder: "ADD",
+  merge: "MERGE", split: "SPLIT", mux: "MUX", dmux: "DMUX", adder: "ADD",
   and_n: "AND▸", or_n: "OR▸", xor_n: "XOR▸", not_n: "NOT▸",
 };
 
@@ -160,7 +164,7 @@ function compSize(type) {
   if (type === "jk_ff" || type === "sr_ff") return [3, 3.2];
   if (["d_ff", "t_ff"].includes(type)) return [3, 2.6];
   if (["input", "output", "constant", "clock"].includes(type)) return [5, 1.6];
-  if (type === "adder" || type === "mux") return [3.6, 3.2];
+  if (type === "adder" || type === "mux" || type === "dmux") return [3.6, 3.2];
   if (["merge", "split"].includes(type)) return [3, 3.4];
   if (["not_n"].includes(type)) return [3, 2.2];
   if (["and_n", "or_n", "xor_n"].includes(type)) return [3.4, 2.8];
@@ -549,7 +553,7 @@ export class Editor {
       }
       if (this.placingType === "clock") comp.period = 4;
       if (
-        ["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux"].includes(
+        ["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux", "dmux"].includes(
           this.placingType
         )
       ) {

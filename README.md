@@ -42,7 +42,7 @@ Then open http://127.0.0.1:8000.
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
 Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
-4-bit adder, full adder (built from half-adder subcircuits).
+4-bit adder, full adder (built from half-adder subcircuits), DMUX router.
 
 ## API
 
@@ -73,8 +73,8 @@ Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
 
 Component types: `input`, `output`, `constant`, `clock`, `and`, `or`, `not`,
 `xor`, `xnor`, `nand`, `nor`, `buff`, `d_ff`, `t_ff`, `jk_ff`, `sr_ff`, plus
-bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`
-and hierarchy type `sub` (with a `def` field, see below).
+bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`,
+`dmux` and hierarchy type `sub` (with a `def` field, see below).
 Flip-flops sample on a rising edge of their `C` pin; edges cascade within a
 step, so ripple (asynchronous) counters work. Combinational loops raise an
 oscillation error instead of hanging.
@@ -82,8 +82,9 @@ oscillation error instead of hanging.
 ### Buses
 
 Multi-bit nets are carried on wires as a single value. `input`, `constant` and
-`output` take a `width`; bus gates, `adder`, `mux`, `merge` and `split` take a
-`bits` parameter. Wires between pins of different widths are rejected:
+`output` take a `width`; bus gates, `adder`, `mux`, `dmux`, `merge` and
+`split` take a `bits` parameter. Wires between pins of different widths are
+rejected:
 
 ```jsonc
 {
