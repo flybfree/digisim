@@ -19,3 +19,8 @@ packages = ["src/digisim"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+]

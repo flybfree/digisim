@@ -1,0 +1,114 @@
+:root {
+  --bg: #14161a;
+  --panel: #1d2127;
+  --border: #2c313a;
+  --text: #d7dbe0;
+  --dim: #8a919c;
+  --high: #4caf50;
+  --low: #566070;
+  --error: #ef5350;
+  --accent: #42a5f5;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+header h1 { margin: 0; font-size: 1.2rem; }
+#circuit-name { color: var(--dim); }
+
+main {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+}
+
+#sidebar section {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+#sidebar h2, #main-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--dim);
+}
+
+#examples { list-style: none; margin: 0; padding: 0; }
+#examples li { margin-bottom: 0.25rem; }
+
+button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.75rem;
+  cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.input-row label { flex: 1; }
+
+.steps-label { display: block; margin-bottom: 0.5rem; color: var(--dim); }
+.steps-label input {
+  width: 4.5rem;
+  margin-left: 0.5rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+}
+
+.controls { display: flex; gap: 0.5rem; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td {
+  border: 1px solid var(--border);
+  padding: 0.3rem 0.6rem;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+th { color: var(--dim); font-weight: 600; }
+
+.sig-high { color: var(--high); font-weight: 700; }
+.sig-low { color: var(--low); }
+
+#waveform { overflow-x: auto; }
+#waveform table td, #waveform table th { white-space: nowrap; }
+
+.placeholder { color: var(--dim); font-style: italic; }
+
+.error {
+  background: color-mix(in srgb, var(--error) 15%, transparent);
+  border: 1px solid var(--error);
+  border-radius: 6px;
+  color: var(--error);
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}

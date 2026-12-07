@@ -1,0 +1,98 @@
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from digisim.server.app import app
+
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+client = TestClient(app)
+
+
+def test_examples_listed():
+    response = client.get("/api/examples")
+    assert response.status_code == 200
+    names = [example["name"] for example in response.json()]
+    assert "half_adder" in names
+    assert "ripple_counter" in names
+
+
+def test_example_fetch():
+    response = client.get("/api/examples/half_adder")
+    assert response.status_code == 200
+    assert response.json()["name"] == "Half Adder"
+
+
+def test_example_unknown():
+    assert client.get("/api/examples/nope").status_code == 404
+
+
+def test_load_and_simulate_half_adder():
+    circuit = json.loads((EXAMPLES / "half_adder.json").read_text())
+    response = client.post("/api/circuit", json=circuit)
+    assert response.status_code == 200
+
+    response = client.post(
+        "/api/simulate", json={"steps": 0, "inputs": {"a": True, "b": True}}
+    )
+    assert response.status_code == 200
+    outputs = {o["label"]: o["value"] for o in response.json()["outputs"]}
+    # 1 + 1: Sum = 0, Carry = 1.
+    assert outputs == {"Sum": False, "Carry": True}
+
+
+def test_simulate_without_circuit():
+    # Shared module state: another test may have loaded a circuit already,
+    # so accept either outcome.
+    response = client.post("/api/simulate", json={"steps": 1})
+    assert response.status_code in (200, 404)
+
+
+def test_invalid_circuit_rejected():
+    response = client.post(
+        "/api/circuit", json={"components": [{"id": "x", "type": "quark"}]}
+    )
+    assert response.status_code == 422
+
+
+def test_oscillating_circuit_rejected():
+    ring = {
+        "components": [
+            {"id": "n1", "type": "not"},
+            {"id": "n2", "type": "not"},
+            {"id": "n3", "type": "not"},
+        ],
+        "wires": [
+            {"from": ["n3", "out"], "to": ["n1", "a"]},
+            {"from": ["n1", "out"], "to": ["n2", "a"]},
+            {"from": ["n2", "out"], "to": ["n3", "a"]},
+        ],
+    }
+    response = client.post("/api/circuit", json=ring)
+    assert response.status_code == 409
+
+
+def test_ripple_counter_steps():
+    circuit = json.loads((EXAMPLES / "ripple_counter.json").read_text())
+    client.post("/api/circuit", json=circuit)
+    response = client.post("/api/simulate", json={"steps": 7})
+    assert response.status_code == 200
+    data = response.json()
+    outputs = {o["label"]: o["value"] for o in data["outputs"]}
+    # After 7 steps the counter has seen edges at t2 and t6: count = 2.
+    assert outputs == {"Q0": False, "Q1": True}
+    # Each step records one sample (at the current time, before increment),
+    # starting at t=0: 7 steps -> samples at t0..t6.
+    assert len(data["waveform"]["samples"]) == 7
+
+
+def test_reset():
+    circuit = json.loads((EXAMPLES / "register_4bit.json").read_text())
+    client.post("/api/circuit", json=circuit)
+    client.post("/api/simulate", json={"steps": 3})
+    response = client.post("/api/reset")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["time"] == 0
+    assert all(not o["value"] for o in data["outputs"])

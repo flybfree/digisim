@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>digisim</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>digisim</h1>
+    <span id="circuit-name">no circuit loaded</span>
+  </header>
+  <main>
+    <aside id="sidebar">
+      <section>
+        <h2>Examples</h2>
+        <ul id="examples"></ul>
+      </section>
+      <section>
+        <h2>Inputs</h2>
+        <div id="inputs" class="placeholder">load a circuit first</div>
+      </section>
+      <section>
+        <h2>Controls</h2>
+        <label class="steps-label">Steps
+          <input id="steps" type="number" value="8" min="0" step="1">
+        </label>
+        <div class="controls">
+          <button id="run">Run</button>
+          <button id="step">Step</button>
+          <button id="reset">Reset</button>
+        </div>
+      </section>
+    </aside>
+    <section id="main-panel">
+      <div id="error" class="error" hidden></div>
+      <h2>Outputs</h2>
+      <table id="outputs"></table>
+      <h2>Waveform</h2>
+      <div id="waveform" class="placeholder">run a simulation to see waveforms</div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
