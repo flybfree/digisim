@@ -1,0 +1,125 @@
+# Architecture
+
+```
+                 ┌───────────────────────────┐
+   browser       │  index.html + app.js      │  UI glue: panels, inputs,
+  (vanilla JS)   │  editor.js  waves.js      │  canvas editor, waveforms
+                 └────────────┬──────────────┘
+                              │ fetch JSON
+                 ┌────────────▼──────────────┐
+                 │  server/app.py  (FastAPI) │  one shared Circuit+Simulation
+                 └────────────┬──────────────┘
+                              │
+   engine      core.py ── Circuit (circuit.py) ── Simulation (sim.py)
+   (pure       gates.py  sequential.py  buses.py  hierarchy.py
+    Python)    waveforms.py                         cli.py
+```
+
+No JavaScript build step and no Python-side rendering: the frontend talks to
+the engine only through the JSON API.
+
+## Value model (`core.py`)
+
+A pin carries a `Value`: `bool` for 1-bit signals, or a tuple of `bool`
+**MSB-first** for buses. Helpers `_int_to_bits` / `_bits_to_int` convert at
+the JSON boundary, so 1-bit pins serialize as `true/false` and buses as
+plain integers.
+
+`Component` is the base class: declared `input_pins` / `output_pins`, an
+`evaluate(time) -> {pin: value}` pure function of its `inputs` dict, and
+`pin_width(kind, pin)` (default 1) which the loader uses to validate wires.
+`Input`/`Constant` carry `width`, bus parts carry `bits`.
+
+`Clock` derives its output from the step counter (`(time // half) % 2 == 1`,
+starts low) — clocks are stateless functions of time.
+
+## Circuit graph (`circuit.py`)
+
+`Circuit` indexes wires into:
+
+- `dependents[(comp, pin)]` — fan-out: who to reschedule when that pin changes
+  (used by the propagator)
+- `_input_wires[comp]` — wires driving each component's input pins;
+  `apply_input_wires()` copies source values across right before evaluation
+
+`from_json()` first runs hierarchy flattening (below), then builds the graph
+and validates: unique ids, known types, wire endpoints, no double drivers,
+no receiver driven twice, and **width equality across every wire**. The
+original payload is kept as `Circuit.source` so `to_json()` round-trips the
+subcircuit form the editor edits.
+
+## Simulation loop (`sim.py`)
+
+Event-driven settling, not per-tick evaluation of everything:
+
+1. `settle()` seeds a work queue with all components. Pop a component, copy
+   its driven inputs, call `evaluate`; if any output changed, push its
+   dependents. The queue draining = a fixed point is reached. A component
+   rescheduled forever means a combinational loop → `OscillationError` after
+   `MAX_SETTLE_ITERS = 100 000` visits.
+2. `step()` = one clock tick: settle, then find every flip-flop whose `C`
+   pin is high but was low in the **baseline** snapshot taken after the
+   previous settle — call `on_edge()` on those, settle again, and repeat
+   until no new rising edges appear. This *edge cascading within a step* is
+   what makes ripple counters work: the first FF's new `Q` clocks the next
+   FF in the same step.
+3. The step's settled snapshot is recorded by the `WaveformRecorder`, then
+   `time += 1` (so samples carry pre-increment time, matching how clocks are
+   evaluated).
+
+`reset()` clears FF states and output registers, zeroes time, clears history,
+re-settles — inputs keep their externally set values.
+
+### Flip-flops (`sequential.py`)
+
+Each FF stores `state`, reports it on `Q` via `evaluate`, and samples in
+`on_edge()`. Because `on_edge` reads `self.inputs` *after* a settle, setup
+values are guaranteed stable at the edge. `SRFF` resolves `S=R=1` to `Q=0`
+(both gates fight → define a deterministic outcome).
+
+## Buses (`buses.py`)
+
+Bus parts are ordinary components with `pin_width` overrides — the engine
+has no special wire types. `Merge`/`Split` convert between N scalar pins and
+one bus pin (bit 0 = LSB); `and_n`/`or_n`/`xor_n`/`not_n` zip bit tuples;
+`Adder` does a ripple-carry over `int` values with `cin`/`cout`; `Mux`/`DMux`
+route whole bus values under a scalar `sel`.
+
+## Subcircuits (`hierarchy.py`)
+
+Loading flattens definitions into a plain circuit:
+
+- each instance `name` gets its definition's components as `name/port-or-comp`
+  ids (nested defs recurse, prefix joined by `/`)
+- a driven input **port** disappears — its wires are rewired to the external
+  driver directly (passthrough); undriven ports become constants 0
+- output ports survive as observable components (`ha1/sum`)
+- cycle detection (DFS, path-aware), self-reference, unknown defs and port
+  wiring errors raise `CircuitError`
+
+The editor *edits the hierarchical form*; only the simulator sees the flat
+form, which is why waveform/truth-table names use the `inst/port` convention.
+
+## Server (`server/app.py`)
+
+A single `State` holds one circuit + simulation shared by all clients; every
+mutation returns the full `_response()` (inputs, outputs, flat `signals`
+snapshot, waveform samples), which keeps the frontend stateless-ish: it just
+re-renders whatever the last response contained. Structural problems map to
+422, oscillation to 409.
+
+## Frontend
+
+- **`editor.js`** — `Editor` class: camera (pan/zoom), grid hit-testing,
+  wire dragging, live values from the last response, and the ANSI/IEEE 91
+  symbol rendering (distinctive shapes and ANSI boxes share geometry with
+  pin placement so wires land on curves).
+- **`app.js`** — palette, panels, inspector, example loading, the subcircuit
+  definition-editing flow (edits a definition's body, posts the parent), and
+  the **undo/redo history** (snapshot stacks in the editor, pushed before
+  every mutation; works inside subcircuit editing).
+- **`waves.js`** — digital lanes for 1-bit signals and value bars for buses;
+  wheel-zoom / drag-pan.
+
+The browser keeps the authoritative circuit; the server copy exists so the
+API/CLI can drive the same state.

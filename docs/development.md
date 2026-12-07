@@ -1,0 +1,107 @@
+# Development
+
+## Repo layout
+
+```
+pyproject.toml            # uv-managed; hatchling build; pytest config
+src/digisim/
+  core.py                 # Component base, Value model, Input/Constant/Clock/Output, Wire, errors
+  gates.py                # AND/OR/NOT/XOR/XNOR/NAND/NOR/BUFF
+  sequential.py           # FlipFlop base + DFF/TFF/JKFF/SRFF
+  buses.py                # merge/split, bitwise gates, adder, mux, dmux + BUS_TYPES
+  circuit.py              # Circuit: graph indexes, validation, COMPONENT_TYPES, from_json/file
+  sim.py                  # Simulation: settle queue, clocked step + edge cascading, reset
+  waveforms.py            # WaveformRecorder
+  hierarchy.py            # subcircuit flattening (raises CircuitError)
+  cli.py                  # `python -m digisim run …`, build_truth_table
+  server/
+    app.py                # FastAPI routes + shared State + /api/examples
+    static/
+      index.html styles.css
+      app.js              # panels, palette, inspector, subcircuit flow, history wiring
+      editor.js           # canvas editor + ANSI/IEEE 91 gate symbols
+      waves.js            # waveform panel
+examples/*.json           # bundled circuits (served by /api/examples)
+tests/                    # pytest: engine, buses, hierarchy, API (TestClient), CLI, examples
+docs/                     # this documentation
+```
+
+## Dev loop
+
+```sh
+uv sync
+uv run pytest              # full suite (~75 tests, sub-second)
+uv run uvicorn digisim.server.app:app --reload --port 8765
+```
+
+Static frontend files are served fresh, but the browser caches them —
+hard-reload (Ctrl+Shift+R) after editing JS. There is **no JS test
+framework**; UI changes are verified manually in the browser (open an
+example, exercise the feature, check the console is clean).
+
+`node --check src/digisim/server/static/*.js` catches JS syntax errors
+cheaply before loading the page.
+
+## Testing conventions
+
+- Engine features get pytest coverage in the matching `tests/test_*.py`;
+  wire up circuits with the `sim_for(components, wires)` helper in
+  `tests/test_buses.py`.
+- Every bundled example has a behaviour test in `tests/test_examples.py` —
+  new examples must come with one.
+- API tests use `fastapi.testclient.TestClient` (needs `httpx2`, in the dev
+  group).
+
+## Adding a component
+
+Walk-through: adding a hypothetical `NAND4` (4-input NAND).
+
+1. **Engine** — define the class where it belongs (new file or `gates.py`):
+
+   ```python
+   class NAND4(Component):
+       type = "nand4"
+       input_pins = ("a", "b", "c", "d")
+       output_pins = ("out",)
+
+       def evaluate(self, time):
+           return {"out": not all(self.inputs[p] for p in self.input_pins)}
+   ```
+
+   Edge-triggered devices subclass `FlipFlop` and implement `on_edge()`.
+   Multi-bit parts override `pin_width()` and expose `bits` (see
+   `buses.Mux`), and must be added to `BUS_TYPES` so `circuit._build_component`
+   passes `bits` through; scalar-only parts go in `GATE_TYPES`/`FLIP_FLOP_TYPES`.
+
+2. **Tests** — truth-table-level tests plus, if it takes JSON fields, a
+   `from_json` round-trip test.
+
+3. **Editor** (`editor.js`) — add pins to `PINS` (or the `busPinsFor`
+   switch for bus parts), a size in `compSize`, and, if it should render as a
+   symbol, entries in `GATE_SHAPES`/`GATE_BASE`/`ANSI_BOX_LABEL`/`FALLBACK_LABEL`.
+   If placement needs extra defaults (like `bits: 4`), extend the lists in
+   the place-component handler.
+
+4. **UI** (`app.js`) — a palette button, and an inspector field if it has
+   editable parameters (mirror the Bits/Period blocks).
+
+5. **Docs** — the tables in [circuit-json.md](circuit-json.md); the README
+   component list; an example JSON + its test if it enables something new.
+
+## Design rules worth keeping
+
+- **`evaluate()` must stay pure** w.r.t. simulation state (read only
+  `self.inputs`/`self.time`); state changes belong in `on_edge()`/`set()`.
+- Anything observable is a `signal_snapshot()` entry keyed `comp.pin`;
+  don't invent parallel value channels.
+- Validation happens at **load time** (`Circuit.__init__` / `from_json`),
+  so the simulator can assume a clean graph; raise `CircuitError` with an
+  actionable message — it surfaces verbatim in the red UI banner.
+- Subcircuit flattening must stay lossless for the editor: the server
+  always round-trips `Circuit.source`, and the editor posts whole payloads.
+- Keep the frontend framework-free: ES modules, canvas, `fetch`.
+
+## Git conventions
+
+Small, self-contained commits with a subject + explanatory body (see
+`git log`). Work on `main`; `git push` when green (`uv run pytest` first).

@@ -17,6 +17,18 @@ uv run pytest
 uv run python -m digisim run examples/half_adder.json --truth-table
 ```
 
+## Documentation
+
+| Doc | Contents |
+| --- | --- |
+| [docs/index.md](docs/index.md) | Overview and table of contents |
+| [docs/getting-started.md](docs/getting-started.md) | Install, first simulation, dev server |
+| [docs/user-guide.md](docs/user-guide.md) | Web UI walkthrough: editor, wiring, subcircuits, waveforms |
+| [docs/circuit-json.md](docs/circuit-json.md) | File format: every component type, buses, subcircuits, validation |
+| [docs/api.md](docs/api.md) | REST endpoints, CLI flags, Python API |
+| [docs/architecture.md](docs/architecture.md) | Engine internals: settling, clocking, flattening |
+| [docs/development.md](docs/development.md) | Repo layout, tests, adding a component |
+
 ## Web UI
 
 ```sh
