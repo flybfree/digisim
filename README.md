@@ -37,6 +37,7 @@ Then open http://127.0.0.1:8000.
 | Pan / zoom canvas | Drag empty space / mouse wheel |
 | Cancel placement | Right click or `Esc` |
 | Simulate | **Run** (N steps), **Step** (1 step), **Reset** |
+| Gate symbols | **Shapes** button toggles ANSI/IEEE Std 91 styles: distinctive shapes (D-AND, crescent OR, bubbled NOT…) ↔ ANSI boxes (`&`, `≥1`, `=1`) |
 | Inspect | Click a component: label, value, width/bits, clock period; **Truth table**, **Export**/**Import** JSON |
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
@@ -148,6 +149,20 @@ the definition and all instances.
 Every structural edit is recorded: placement, wiring, deletion, moves and
 inspector changes. `Ctrl+Z` / `Ctrl+Shift+Z` (also `Ctrl+Y`) or the toolbar
 buttons undo and redo, inside subcircuit editing too.
+
+### Gate symbols
+
+Scalar gates render as **ANSI/IEEE Std 91** symbols. The **Shapes** button in
+the toolbar toggles the two standard styles:
+
+- **Distinctive shapes** — D-shaped AND, crescent OR, double-backed XOR,
+  amplifier triangles, and complement bubbles on NOT/NAND/NOR/XNOR.
+- **ANSI boxes** — rectangles with qualification labels: `&`, `≥1`, `=1`, `1`,
+  plus a bubble for negated outputs.
+
+Flip-flops show a small edge-trigger triangle at their `C` pin. The choice is
+remembered in `localStorage`; bus gates, adders, muxes and subcircuits keep
+box forms in both modes.
 
 ## Roadmap
 

@@ -694,6 +694,18 @@ function buildPalette() {
   }
 }
 
+function updateGateStyleButton() {
+  const btn = $("#gate-style");
+  if (btn) {
+    btn.textContent = editor.gateStyle === "shapes" ? "Shapes" : "ANSI boxes";
+    btn.title =
+      "ANSI/IEEE Std 91 gate symbols: currently " +
+      (editor.gateStyle === "shapes"
+        ? "distinctive shapes — click for ANSI boxes"
+        : "ANSI boxes — click for distinctive shapes");
+  }
+}
+
 async function init() {
   editor = new Editor($("#canvas"), {
     onStateChange: persist,
@@ -719,6 +731,11 @@ async function init() {
   $("#undo").onclick = () => editor.undo();
   $("#redo").onclick = () => editor.redo();
   $("#new-sub").onclick = newSubcircuit;
+  $("#gate-style").onclick = () => {
+    editor.setGateStyle();
+    updateGateStyleButton();
+  };
+  updateGateStyleButton();
   $("#def-done").onclick = exitDefEdit;
   $("#def-delete").onclick = deleteSubcircuit;
   $("#truth").onclick = showTruthTable;

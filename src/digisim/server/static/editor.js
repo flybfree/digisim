@@ -132,6 +132,27 @@ const COLORS = {
   busOn: "#42a5f5",
 };
 
+// --- ANSI/IEEE Std 91 gate symbol rendering ---------------------------------
+
+// Scalar gates drawn as distinctive-shape symbols.
+const GATE_SHAPES = new Set([
+  "and", "or", "not", "xor", "xnor", "nand", "nor", "buff",
+]);
+// Gates with a negated (bubbled) output.
+const BUBBLED = new Set(["nand", "nor", "xnor", "not"]);
+// Distinctive-shape base type (nand->and etc.).
+const GATE_BASE = { nand: "and", nor: "or", xnor: "xor", not: "buff" };
+// ANSI/IEEE rectangular-symbol qualification labels.
+const ANSI_BOX_LABEL = {
+  and: "&", nand: "&", or: "≥1", nor: "≥1", xor: "=1", xnor: "=1",
+  not: "1", buff: "1",
+};
+// Display labels for parts whose type name is ugly.
+const FALLBACK_LABEL = {
+  merge: "MERGE", split: "SPLIT", mux: "MUX", adder: "ADD",
+  and_n: "AND▸", or_n: "OR▸", xor_n: "XOR▸", not_n: "NOT▸",
+};
+
 function compSize(type) {
   // [width, height] in grid cells
   if (type === "not" || type === "buff") return [2.5, 2];
@@ -142,7 +163,7 @@ function compSize(type) {
   if (["merge", "split"].includes(type)) return [3, 3.4];
   if (["not_n"].includes(type)) return [3, 2.2];
   if (["and_n", "or_n", "xor_n"].includes(type)) return [3.4, 2.8];
-  return [3, 2.6]; // two-input gates
+  return [3.4, 2.6]; // two-input gates
 }
 
 function bezierPoint(p0, p1, t) {
@@ -184,8 +205,22 @@ export class Editor {
     this._undo = [];
     this._redo = [];
     this._preMove = null;
+    let gateStyle = "shapes";
+    try {
+      gateStyle = localStorage.getItem("digisim-gate-style") || "shapes";
+    } catch {}
+    this.gateStyle = gateStyle; // "shapes" (distinctive) | "boxes" (ANSI/IEEE)
     this._bind();
     this.resize();
+  }
+
+  setGateStyle(style) {
+    this.gateStyle =
+      style || (this.gateStyle === "shapes" ? "boxes" : "shapes");
+    try {
+      localStorage.setItem("digisim-gate-style", this.gateStyle);
+    } catch {}
+    this.render();
   }
 
   // -- undo / redo ----------------------------------------------------------
@@ -748,14 +783,19 @@ export class Editor {
       this.selected.kind === "component" &&
       this.selected.id === comp.id;
 
-    // Body
-    ctx.beginPath();
-    ctx.roundRect(s.x, s.y, sw, sh, 6);
-    ctx.fillStyle = comp.type === "sub" ? "#222a36" : COLORS.body;
-    ctx.fill();
-    ctx.lineWidth = selected ? 2 : 1;
-    ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
-    ctx.stroke();
+    // Body (distinctive-shape gates skip the rectangle).
+    const shapeGate = this.gateStyle === "shapes" && GATE_SHAPES.has(comp.type);
+    if (shapeGate) {
+      this._drawGateShape(comp, s, sw, sh, selected);
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(s.x, s.y, sw, sh, 6);
+      ctx.fillStyle = comp.type === "sub" ? "#222a36" : COLORS.body;
+      ctx.fill();
+      ctx.lineWidth = selected ? 2 : 1;
+      ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
+      ctx.stroke();
+    }
 
     // Label
     if (this.camera.zoom > 0.45) {
@@ -764,7 +804,13 @@ export class Editor {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const label = comp.label || comp.type;
-      if (comp.type === "sub") {
+      if (shapeGate) {
+        if (comp.label && comp.label !== comp.id) {
+          ctx.fillStyle = COLORS.dim;
+          ctx.font = `${Math.max(8, 9 * this.camera.zoom)}px system-ui, sans-serif`;
+          ctx.fillText(comp.label, s.x + sw / 2, s.y - 6 * this.camera.zoom);
+        }
+      } else if (comp.type === "sub") {
         ctx.fillText(comp.label || comp.def, s.x + sw / 2, s.y + sh / 2);
         if (comp.label && this.camera.zoom > 0.6) {
           ctx.fillStyle = COLORS.dim;
@@ -795,7 +841,32 @@ export class Editor {
         ctx.fillText(label, s.x + sw / 2, s.y + sh * 0.3);
         this._drawClockIcon(s.x, s.y + sh * 0.45, sw, sh * 0.4);
       } else {
-        ctx.fillText(label, s.x + sw / 2, s.y + sh / 2);
+        const gateBox = this.gateStyle === "boxes" && GATE_SHAPES.has(comp.type);
+        let text = comp.label || FALLBACK_LABEL[comp.type] || comp.type;
+        if (gateBox) {
+          // ANSI/IEEE box style: qualification label inside, name above.
+          text = ANSI_BOX_LABEL[comp.type];
+          if (comp.label && comp.label !== comp.id) {
+            ctx.fillStyle = COLORS.dim;
+            ctx.font = `${Math.max(8, 9 * this.camera.zoom)}px system-ui, sans-serif`;
+            ctx.fillText(comp.label, s.x + sw / 2, s.y - 6 * this.camera.zoom);
+            ctx.fillStyle = COLORS.text;
+            ctx.font = `${Math.max(10, 12 * this.camera.zoom)}px system-ui, sans-serif`;
+          }
+        } else if (!comp.label && ANSI_BOX_LABEL[comp.type]) {
+          text = ANSI_BOX_LABEL[comp.type];
+        }
+        ctx.fillText(text, s.x + sw / 2, s.y + sh / 2);
+        if (this.gateStyle === "boxes" && BUBBLED.has(comp.type)) {
+          const br = Math.max(3, Math.min(sw, sh) * 0.11);
+          ctx.beginPath();
+          ctx.arc(s.x + sw - br, s.y + sh / 2, br, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS.bg;
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
+          ctx.stroke();
+        }
       }
       // Bit-width badge for parameterized bus components.
       if (comp.bits && this.camera.zoom > 0.6) {
@@ -823,6 +894,62 @@ export class Editor {
     ctx.lineTo(x + w * 0.75, midY + h * 0.3);
     ctx.lineTo(x + w * 0.75, midY - h * 0.3);
     ctx.stroke();
+  }
+
+  // Trace the distinctive-shape outline of a scalar gate (ANSI/IEEE Std 91
+  // symbols). The output bubble, if any, is drawn separately.
+  _traceGate(type, x, y, w, h, ctx, br) {
+    const mid = y + h / 2;
+    const base = GATE_BASE[type] || type;
+    const bw = w - (BUBBLED.has(type) ? br * 2 + 2 : 0); // body right edge
+    if (base === "and") {
+      const bx = x + Math.max(bw - h / 2, h * 0.15);
+      ctx.moveTo(x, y);
+      ctx.lineTo(bx, y);
+      ctx.arc(bx, mid, h / 2, -Math.PI / 2, Math.PI / 2);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+    } else if (base === "or") {
+      const offset = type === "xor" || type === "xnor" ? Math.max(3, br * 1.3) : 0;
+      const sx = x + offset;
+      const tipX = x + bw;
+      const span = tipX - sx;
+      ctx.moveTo(sx, y);
+      ctx.quadraticCurveTo(sx + span * 0.55, y, tipX, mid);
+      ctx.quadraticCurveTo(sx + span * 0.55, y + h, sx, y + h);
+      ctx.quadraticCurveTo(sx + span * 0.22, mid, sx, y);
+      ctx.closePath();
+      if (offset) {
+        // Extra back arc for XOR/XNOR.
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + span * 0.22, mid, x, y + h);
+      }
+    } else {
+      // buff / not: amplifier triangle.
+      ctx.moveTo(x, y + h * 0.1);
+      ctx.lineTo(x + bw, mid);
+      ctx.lineTo(x, y + h * 0.9);
+      ctx.closePath();
+    }
+  }
+
+  _drawGateShape(comp, s, sw, sh, selected) {
+    const ctx = this.ctx;
+    const br = Math.max(3, Math.min(sw, sh) * 0.11);
+    ctx.beginPath();
+    this._traceGate(comp.type, s.x, s.y, sw, sh, ctx, br);
+    ctx.fillStyle = COLORS.body;
+    ctx.fill();
+    ctx.lineWidth = selected ? 2 : 1.5;
+    ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
+    ctx.stroke();
+    if (BUBBLED.has(comp.type)) {
+      ctx.beginPath();
+      ctx.arc(s.x + sw - br, s.y + sh / 2, br, 0, Math.PI * 2);
+      ctx.fillStyle = COLORS.body;
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   // Value at a pin for display: output pins come from the signal snapshot;
@@ -872,7 +999,17 @@ export class Editor {
         ctx.fill();
         ctx.stroke();
       }
-      if (zoom > 0.55) {
+      if (kind === "in" && comp.type.endsWith("_ff") && pin === "C") {
+        // IEEE edge-trigger triangle at the clock pin.
+        const tw = 4 * zoom;
+        ctx.beginPath();
+        ctx.strokeStyle = COLORS.dim;
+        ctx.moveTo(sp.x - radius - tw * 1.7, sp.y - tw);
+        ctx.lineTo(sp.x - radius - tw * 0.4, sp.y);
+        ctx.lineTo(sp.x - radius - tw * 1.7, sp.y + tw);
+        ctx.stroke();
+      }
+      if (zoom > 0.55 && !(kind === "out" && GATE_SHAPES.has(comp.type))) {
         ctx.fillStyle = COLORS.dim;
         ctx.font = `${Math.max(8, 9 * zoom)}px system-ui, sans-serif`;
         ctx.textBaseline = "middle";
