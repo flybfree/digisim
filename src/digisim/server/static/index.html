@@ -47,6 +47,18 @@
   <main>
     <div id="canvas-wrap">
       <canvas id="canvas"></canvas>
+      <div id="align-bar" hidden>
+        <button data-align="left" title="Align left edges">⇤</button>
+        <button data-align="centerx" title="Center horizontally">↔</button>
+        <button data-align="right" title="Align right edges">⇥</button>
+        <span class="align-sep"></span>
+        <button data-align="top" title="Align top edges">⤒</button>
+        <button data-align="middle" title="Center vertically">↕</button>
+        <button data-align="bottom" title="Align bottom edges">⤓</button>
+        <span class="align-sep"></span>
+        <button data-align="distx" title="Distribute horizontally (3+ selected)" disabled>⇹</button>
+        <button data-align="disty" title="Distribute vertically (3+ selected)" disabled>⇈</button>
+      </div>
       <div id="inspector" hidden></div>
       <div id="examples-bar">
         <span>Examples:</span>

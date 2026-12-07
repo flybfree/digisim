@@ -44,6 +44,9 @@ Then open http://127.0.0.1:8000.
 | Place a component | Click a palette button, then click the canvas |
 | Wire pins | Drag from any pin to a pin on another component |
 | Move / select | Drag a component; click to select |
+| Multi-select | Drag on empty canvas (marquee); Shift+click adds/removes; drag one selected part moves the whole group |
+| Pan / zoom canvas | Space+drag or middle-drag / mouse wheel |
+| Align / distribute | Align bar appears top-left with 2+ components selected; distribute needs 3 |
 | Delete | Select, then press `Delete` (or the inspector's Delete) |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`), or the toolbar buttons |
 | Pan / zoom canvas | Drag empty space / mouse wheel |

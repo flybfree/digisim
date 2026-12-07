@@ -274,7 +274,7 @@ function enterDefEdit(name) {
   autoLayout(circuit.subcircuits[name]);
   editor.setCircuit(circuit.subcircuits[name]);
   editor.setSignals({});
-  editor.selected = null;
+  editor._clearSelection();
   showInspector(null);
   editor.fitToContent();
   updateDefBar();
@@ -667,6 +667,25 @@ function showInspector(selection) {
     del.textContent = "Delete";
     del.onclick = () => editor.deleteSelected();
     box.appendChild(del);
+  } else if (selection.kind === "multi") {
+    const comps = editor.selectedComponentIds().length;
+    const wires = editor.selectedWireIndices().length;
+    const title = document.createElement("div");
+    title.className = "inspector-title";
+    const parts = [];
+    if (comps) parts.push(`${comps} component${comps > 1 ? "s" : ""}`);
+    if (wires) parts.push(`${wires} wire${wires > 1 ? "s" : ""}`);
+    title.textContent = `${parts.join(" and ")} selected`;
+    box.appendChild(title);
+    const hint = document.createElement("div");
+    hint.className = "inspector-row";
+    hint.textContent = "Drag one to move all; use the align bar.";
+    box.appendChild(hint);
+    const del = document.createElement("button");
+    del.className = "inspector-delete";
+    del.textContent = "Delete all";
+    del.onclick = () => editor.deleteSelected();
+    box.appendChild(del);
   }
 }
 
@@ -707,6 +726,18 @@ function updateGateStyleButton() {
   }
 }
 
+function updateAlignBar() {
+  const bar = $("#align-bar");
+  if (!bar) return;
+  const n = editor.selectedComponentIds().length;
+  bar.hidden = n < 2;
+  for (const btn of bar.querySelectorAll("[data-align]")) {
+    if (btn.dataset.align === "distx" || btn.dataset.align === "disty") {
+      btn.disabled = n < 3;
+    }
+  }
+}
+
 async function init() {
   editor = new Editor($("#canvas"), {
     onStateChange: persist,
@@ -720,6 +751,7 @@ async function init() {
       $("#undo").disabled = !canUndo;
       $("#redo").disabled = !canRedo;
     },
+    onSelectionChange: updateAlignBar,
   });
   window.editor = editor; // for debugging and browser tests
   window.digisimDebug = () => ({ defStack: [...defStack] });
@@ -737,6 +769,9 @@ async function init() {
     updateGateStyleButton();
   };
   updateGateStyleButton();
+  for (const btn of document.querySelectorAll("#align-bar [data-align]")) {
+    btn.onclick = () => editor.alignSelected(btn.dataset.align);
+  }
   $("#def-done").onclick = exitDefEdit;
   $("#def-delete").onclick = deleteSubcircuit;
   $("#truth").onclick = showTruthTable;

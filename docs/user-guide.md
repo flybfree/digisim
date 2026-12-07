@@ -11,9 +11,12 @@ the bottom.
 | Place a component | Click a palette button, then click the canvas |
 | Wire pins | Drag from any pin dot to a pin dot on another component |
 | Select | Click a component or wire |
+| Multi-select | Drag on empty canvas to draw a **marquee**; Shift+click toggles parts in/out of the set |
+| Group move | Drag any selected component — the whole selection moves together (one undo step) |
+| Align / distribute | With 2+ components selected, the floating **align bar** (top-left) aligns edges/centers; `↔`/`↕` distribute needs 3+ |
 | Move | Drag a component (snaps to the grid) |
-| Delete | Select + `Delete` / `Backspace`, or the inspector's **Delete** |
-| Pan | Drag empty canvas space |
+| Delete | Select + `Delete` / `Backspace`, or the inspector's **Delete** (works on the whole multi-selection) |
+| Pan | Space+drag or middle-button drag |
 | Zoom | Mouse wheel (20%–300%) |
 | Cancel placement | Right-click or `Esc` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`), or the toolbar buttons |
@@ -91,8 +94,9 @@ Definitions may nest. Instance ports appear in waveforms/outputs as
 
 | Key | Action |
 | --- | --- |
-| `Delete` / `Backspace` | delete selection |
+| `Delete` / `Backspace` | delete selection (whole multi-selection) |
 | `Esc` | cancel placement / deselect |
+| `Space` (hold) | next canvas drag pans instead of marquee-selecting |
 | `Ctrl+Z` | undo |
 | `Ctrl+Shift+Z`, `Ctrl+Y` | redo |
 | double-click sub instance | edit its definition |

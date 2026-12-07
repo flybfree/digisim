@@ -191,7 +191,7 @@ function bezierPoint(p0, p1, t) {
 }
 
 export class Editor {
-  constructor(canvas, { onStateChange, onSelect, onWidthMismatch, onEditDef, onHistoryChange } = {}) {
+  constructor(canvas, { onStateChange, onSelect, onWidthMismatch, onEditDef, onHistoryChange, onSelectionChange } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.onStateChange = onStateChange || (() => {});
@@ -199,14 +199,17 @@ export class Editor {
     this.onWidthMismatch = onWidthMismatch || null;
     this.onEditDef = onEditDef || null;
     this.onHistoryChange = onHistoryChange || null;
+    this.onSelectionChange = onSelectionChange || null;
     this.circuit = { name: "", components: [], wires: [] };
     this.signals = {}; // "comp.pin" -> bool
     this.camera = { x: -40, y: -40, zoom: 1 };
     this.placingType = null;
     this.placingDef = null; // set when placing a sub instance
-    this.selected = null; // {kind: "component", id} | {kind: "wire", index}
+    this.selected = null; // {kind: "component", id} | {kind: "wire", index} | {kind: "multi"}
+    this.selection = new Set(); // multi-select keys: "c:<id>" / "w:<index>"
     this.drag = null;
     this.mouse = { x: 0, y: 0 };
+    this._spaceDown = false; // Space held: drag pans instead of marquee
     this._undo = [];
     this._redo = [];
     this._preMove = null;
@@ -225,6 +228,111 @@ export class Editor {
     try {
       localStorage.setItem("digisim-gate-style", this.gateStyle);
     } catch {}
+    this.render();
+  }
+
+  // -- selection --------------------------------------------------------------
+
+  selectedComponentIds() {
+    const ids = [];
+    for (const key of this.selection) if (key.startsWith("c:")) ids.push(key.slice(2));
+    return ids;
+  }
+
+  selectedWireIndices() {
+    const out = [];
+    for (const key of this.selection) if (key.startsWith("w:")) out.push(Number(key.slice(2)));
+    return out;
+  }
+
+  _isCompSelected(comp) {
+    return this.selection.has("c:" + comp.id);
+  }
+
+  _isWireSelected(index) {
+    return this.selection.has("w:" + index);
+  }
+
+  _setSingle(sel) {
+    this.selection = sel
+      ? new Set([sel.kind === "component" ? "c:" + sel.id : "w:" + sel.index])
+      : new Set();
+    this.selected = sel || null;
+    this.onSelect(this.selected);
+    this.onSelectionChange?.();
+  }
+
+  // Recompute the primary selection from the multi-select set and notify.
+  _applySelection() {
+    const comps = this.selectedComponentIds();
+    const wires = this.selectedWireIndices();
+    const total = comps.length + wires.length;
+    if (!total) this.selected = null;
+    else if (total === 1)
+      this.selected = comps.length
+        ? { kind: "component", id: comps[0] }
+        : { kind: "wire", index: wires[0] };
+    else this.selected = { kind: "multi" };
+    this.onSelect(this.selected);
+    this.onSelectionChange?.();
+  }
+
+  _toggleSelection(key) {
+    if (this.selection.has(key)) this.selection.delete(key);
+    else this.selection.add(key);
+    this._applySelection();
+  }
+
+  _clearSelection() {
+    this.selection = new Set();
+    this.selected = null;
+    this.onSelect(null);
+    this.onSelectionChange?.();
+  }
+
+  // Align/distribute the selected components. Modes: left | centerx | right
+  // | top | middle | bottom | distx | disty (last two need 3+ components).
+  alignSelected(mode) {
+    const comps = this.selectedComponentIds()
+      .map((id) => this.circuit.components.find((c) => c.id === id))
+      .filter(Boolean);
+    if (comps.length < 2) return;
+    if ((mode === "distx" || mode === "disty") && comps.length < 3) return;
+    this.snapshot();
+    const boxes = comps.map((c) => ({ c, r: this.compRect(c) }));
+    const minX = Math.min(...boxes.map((b) => b.r.x));
+    const maxX = Math.max(...boxes.map((b) => b.r.x + b.r.w));
+    const minY = Math.min(...boxes.map((b) => b.r.y));
+    const maxY = Math.max(...boxes.map((b) => b.r.y + b.r.h));
+    const moveX = (b, x) => (b.c.x = x / GRID);
+    const moveY = (b, y) => (b.c.y = y / GRID);
+    if (mode === "left") boxes.forEach((b) => moveX(b, minX));
+    else if (mode === "right") boxes.forEach((b) => moveX(b, maxX - b.r.w));
+    else if (mode === "centerx") {
+      const mid = (minX + maxX) / 2;
+      boxes.forEach((b) => moveX(b, mid - b.r.w / 2));
+    } else if (mode === "top") boxes.forEach((b) => moveY(b, minY));
+    else if (mode === "bottom") boxes.forEach((b) => moveY(b, maxY - b.r.h));
+    else if (mode === "middle") {
+      const mid = (minY + maxY) / 2;
+      boxes.forEach((b) => moveY(b, mid - b.r.h / 2));
+    } else if (mode === "distx" || mode === "disty") {
+      const axis = mode === "distx" ? "x" : "y";
+      const size = axis === "x" ? "w" : "h";
+      const lo = axis === "x" ? minX : minY;
+      const hi = axis === "x" ? maxX : maxY;
+      boxes.sort((a, b) => a.r[axis] - b.r[axis]);
+      const first = boxes[0];
+      const last = boxes[boxes.length - 1];
+      const c0 = first.r[axis] + first.r[size] / 2;
+      const c1 = last.r[axis] + last.r[size] / 2;
+      const step = (c1 - c0) / (boxes.length - 1);
+      boxes.forEach((b, i) => {
+        const target = c0 + step * i - b.r[size] / 2;
+        axis === "x" ? moveX(b, target) : moveY(b, target);
+      });
+    }
+    this.onStateChange();
     this.render();
   }
 
@@ -260,8 +368,7 @@ export class Editor {
     if (!this._undo.length) return;
     this._redo.push(this._cloneState());
     this.circuit = this._undo.pop();
-    this.selected = null;
-    this.onSelect(null);
+    this._clearSelection();
     this.onStateChange();
     this.render();
     this._historyChanged();
@@ -271,8 +378,7 @@ export class Editor {
     if (!this._redo.length) return;
     this._undo.push(this._cloneState());
     this.circuit = this._redo.pop();
-    this.selected = null;
-    this.onSelect(null);
+    this._clearSelection();
     this.onStateChange();
     this.render();
     this._historyChanged();
@@ -283,11 +389,16 @@ export class Editor {
   setCircuit(circuit) {
     const prev = this.selected;
     this.circuit = circuit;
-    if (
-      prev &&
-      prev.kind === "component" &&
-      !circuit.components.some((c) => c.id === prev.id)
-    ) {
+    const ids = new Set(circuit.components.map((c) => c.id));
+    const wireCount = circuit.wires?.length ?? 0;
+    this.selection = new Set(
+      [...this.selection].filter((k) =>
+        k.startsWith("c:") ? ids.has(k.slice(2)) : Number(k.slice(2)) < wireCount
+      )
+    );
+    if (prev && prev.kind === "component" && !this.selection.has("c:" + prev.id)) {
+      this.selected = null;
+    } else if (prev && prev.kind === "multi" && !this.selection.size) {
       this.selected = null;
     }
     this.render();
@@ -338,21 +449,22 @@ export class Editor {
   }
 
   deleteSelected() {
-    if (!this.selected) return;
+    const compIds = this.selectedComponentIds();
+    const wireIdx = this.selectedWireIndices();
+    if (!compIds.length && !wireIdx.length) return;
     this.snapshot();
-    if (this.selected.kind === "component") {
-      const id = this.selected.id;
-      this.circuit.components = this.circuit.components.filter(
-        (c) => c.id !== id
-      );
+    // Grab wire objects before index shifts from component removal.
+    const doomedWires = new Set(wireIdx.map((i) => this.circuit.wires[i]).filter(Boolean));
+    if (compIds.length) {
+      const idSet = new Set(compIds);
+      this.circuit.components = this.circuit.components.filter((c) => !idSet.has(c.id));
       this.circuit.wires = this.circuit.wires.filter(
-        (w) => w.from[0] !== id && w.to[0] !== id
+        (w) => !idSet.has(w.from[0]) && !idSet.has(w.to[0]) && !doomedWires.has(w)
       );
-    } else if (this.selected.kind === "wire") {
-      this.circuit.wires.splice(this.selected.index, 1);
+    } else {
+      this.circuit.wires = this.circuit.wires.filter((w) => !doomedWires.has(w));
     }
-    this.selected = null;
-    this.onSelect(null);
+    this._clearSelection();
     this.onStateChange();
     this.render();
   }
@@ -506,6 +618,9 @@ export class Editor {
     canvas.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
     canvas.addEventListener("dblclick", (e) => this._onDblClick(e));
     window.addEventListener("keydown", (e) => this._onKeyDown(e));
+    window.addEventListener("keyup", (e) => {
+      if (e.key === " ") this._spaceDown = false;
+    });
   }
 
   _onDblClick(e) {
@@ -529,13 +644,23 @@ export class Editor {
       // Right click: cancel placement / deselect.
       if (this.placingType) this.setPlacing(null);
       else {
-        this.selected = null;
-        this.onSelect(null);
+        this._clearSelection();
         this.render();
       }
       return;
     }
+    if (e.button === 1) {
+      // Middle drag always pans.
+      e.preventDefault();
+      this.drag = { mode: "pan", startScreen: sp, startCamera: { ...this.camera } };
+      return;
+    }
     if (e.button !== 0) return;
+
+    if (this._spaceDown) {
+      this.drag = { mode: "pan", startScreen: sp, startCamera: { ...this.camera } };
+      return;
+    }
 
     if (this.placingType) {
       const placingComp = { type: this.placingType, def: this.placingDef };
@@ -562,8 +687,7 @@ export class Editor {
       this.snapshot();
       this.circuit.components.push(comp);
       this.setPlacing(null);
-      this.selected = { kind: "component", id: comp.id };
-      this.onSelect(this.selected);
+      this._setSingle({ kind: "component", id: comp.id });
       this.onStateChange();
       this.render();
       return;
@@ -577,33 +701,37 @@ export class Editor {
 
     const comp = this._compAt(wp);
     if (comp) {
-      this.selected = { kind: "component", id: comp.id };
-      this.onSelect(this.selected);
+      const key = "c:" + comp.id;
+      if (e.shiftKey) {
+        this._toggleSelection(key);
+        this.render();
+        return;
+      }
+      if (!this.selection.has(key)) this._setSingle({ kind: "component", id: comp.id });
+      // Drag every selected component (group move; usually just one).
       this._preMove = this._cloneState();
-      this.drag = {
-        mode: "move",
-        comp,
-        offsetX: wp.x - (comp.x ?? 0) * GRID,
-        offsetY: wp.y - (comp.y ?? 0) * GRID,
-        moved: false,
-      };
+      const offsets = new Map();
+      const comps = this.selectedComponentIds()
+        .map((id) => this.circuit.components.find((c) => c.id === id))
+        .filter(Boolean);
+      for (const c of comps) {
+        offsets.set(c.id, { x: wp.x - (c.x ?? 0) * GRID, y: wp.y - (c.y ?? 0) * GRID });
+      }
+      this.drag = { mode: "move", comps, offsets, moved: false };
       this.render();
       return;
     }
 
     const wireIndex = this._wireAt(wp);
     if (wireIndex !== null) {
-      this.selected = { kind: "wire", index: wireIndex };
-      this.onSelect(this.selected);
+      if (e.shiftKey) this._toggleSelection("w:" + wireIndex);
+      else this._setSingle({ kind: "wire", index: wireIndex });
       this.render();
       return;
     }
 
-    this.drag = {
-      mode: "pan",
-      startScreen: sp,
-      startCamera: { ...this.camera },
-    };
+    // Empty canvas: drag out a marquee selection (Space held pans instead).
+    this.drag = { mode: "marquee", startScreen: sp, additive: e.shiftKey };
   }
 
   _onMouseMove(e) {
@@ -620,12 +748,16 @@ export class Editor {
       this.camera.y =
         this.drag.startCamera.y - (sp.y - this.drag.startScreen.y) / this.camera.zoom;
     } else if (this.drag.mode === "move") {
-      const nx = Math.round((wp.x - this.drag.offsetX) / GRID);
-      const ny = Math.round((wp.y - this.drag.offsetY) / GRID);
-      if (nx !== (this.drag.comp.x ?? 0) || ny !== (this.drag.comp.y ?? 0)) {
-        this.drag.comp.x = nx;
-        this.drag.comp.y = ny;
-        this.drag.moved = true;
+      for (const comp of this.drag.comps) {
+        const off = this.drag.offsets.get(comp.id);
+        if (!off) continue;
+        const nx = Math.round((wp.x - off.x) / GRID);
+        const ny = Math.round((wp.y - off.y) / GRID);
+        if (nx !== (comp.x ?? 0) || ny !== (comp.y ?? 0)) {
+          comp.x = nx;
+          comp.y = ny;
+          this.drag.moved = true;
+        }
       }
     }
     this.render();
@@ -646,8 +778,44 @@ export class Editor {
       if (target && this._addWire(drag.from, target)) {
         this.onStateChange();
       }
+    } else if (drag.mode === "marquee") {
+      const sp = this._screenPos(e);
+      const moved = Math.hypot(
+        sp.x - drag.startScreen.x,
+        sp.y - drag.startScreen.y
+      );
+      if (moved < 4) {
+        // Treated as a click on empty canvas: deselect (unless shift).
+        if (!drag.additive) this._clearSelection();
+      } else {
+        this._commitMarquee(drag.startScreen, sp, drag.additive);
+      }
     }
     this.render();
+  }
+
+  _commitMarquee(a, b, additive) {
+    const wa = this.toWorld(a.x, a.y);
+    const wb = this.toWorld(b.x, b.y);
+    const minX = Math.min(wa.x, wb.x);
+    const maxX = Math.max(wa.x, wb.x);
+    const minY = Math.min(wa.y, wb.y);
+    const maxY = Math.max(wa.y, wb.y);
+    const inside = (p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY;
+    const keys = additive ? new Set(this.selection) : new Set();
+    for (const comp of this.circuit.components) {
+      const r = this.compRect(comp);
+      if (r.x < maxX && r.x + r.w > minX && r.y < maxY && r.y + r.h > minY) {
+        keys.add("c:" + comp.id);
+      }
+    }
+    this.circuit.wires.forEach((w, i) => {
+      const p0 = this._wireEndpoint(w, "from");
+      const p1 = this._wireEndpoint(w, "to");
+      if (p0 && p1 && inside(p0) && inside(p1)) keys.add("w:" + i);
+    });
+    this.selection = keys;
+    this._applySelection();
   }
 
   _addWire(fromPin, toPin) {
@@ -697,13 +865,16 @@ export class Editor {
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
       e.preventDefault();
       this.redo();
+    } else if (e.key === " ") {
+      // Hold Space: next drag pans instead of marquee-selecting.
+      this._spaceDown = true;
+      e.preventDefault();
     } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       this.deleteSelected();
     } else if (e.key === "Escape") {
       if (this.placingType) this.setPlacing(null);
-      this.selected = null;
-      this.onSelect(null);
+      this._clearSelection();
       this.render();
     }
   }
@@ -723,7 +894,25 @@ export class Editor {
     if (this.drag && this.drag.mode === "wire") this._drawWirePreview();
     for (const comp of this.circuit.components) this._drawComponent(comp);
     if (this.placingType) this._drawGhost();
+    if (this.drag && this.drag.mode === "marquee") this._drawMarquee();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  _drawMarquee() {
+    const ctx = this.ctx;
+    const a = this.drag.startScreen;
+    const b = this.mouse;
+    const x = Math.min(a.x, b.x);
+    const y = Math.min(a.y, b.y);
+    const w = Math.abs(b.x - a.x);
+    const h = Math.abs(b.y - a.y);
+    ctx.fillStyle = "rgba(66, 165, 245, 0.08)";
+    ctx.fillRect(x, y, w, h);
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = COLORS.selected;
+    ctx.strokeRect(x, y, w, h);
+    ctx.setLineDash([]);
   }
 
   _drawGrid(w, h) {
@@ -750,8 +939,7 @@ export class Editor {
     const value = this.signalFor(wire.from[0], wire.from[1]);
     const srcComp = this.circuit.components.find((c) => c.id === wire.from[0]);
     const isBus = srcComp ? busPinsFor(srcComp, this.circuit.subcircuits).has(wire.from[1]) : false;
-    const selected =
-      this.selected && this.selected.kind === "wire" && this.selected.index === index;
+    const selected = this._isWireSelected(index);
     ctx.beginPath();
     const dx = Math.max(
       40 * this.camera.zoom,
@@ -792,10 +980,7 @@ export class Editor {
     const s = this.toScreen({ x: r.x, y: r.y });
     const sw = r.w * this.camera.zoom;
     const sh = r.h * this.camera.zoom;
-    const selected =
-      this.selected &&
-      this.selected.kind === "component" &&
-      this.selected.id === comp.id;
+    const selected = this._isCompSelected(comp);
 
     // Body (distinctive-shape gates skip the rectangle).
     const shapeGate = this.gateStyle === "shapes" && GATE_SHAPES.has(comp.type);
