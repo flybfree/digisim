@@ -111,13 +111,17 @@ re-renders whatever the last response contained. Structural problems map to
 ## Frontend
 
 - **`editor.js`** — `Editor` class: camera (pan/zoom), grid hit-testing,
-  wire dragging, live values from the last response, and the ANSI/IEEE 91
-  symbol rendering (distinctive shapes and ANSI boxes share geometry with
-  pin placement so wires land on curves).
-- **`app.js`** — palette, panels, inspector, example loading, the subcircuit
-  definition-editing flow (edits a definition's body, posts the parent), and
-  the **undo/redo history** (snapshot stacks in the editor, pushed before
-  every mutation; works inside subcircuit editing).
+  wire dragging, single/multi **selection** (marquee drag, shift-click,
+  group move) with the **align/distribute** operations, live values from the
+  last response, and the ANSI/IEEE 91 symbol rendering (distinctive shapes
+  and ANSI boxes share geometry with pin placement so wires land on curves).
+- **`app.js`** — palette, panels, inspector, example loading, the
+  **auto-layout** for circuits without coordinates (longest-path column
+  layering over the wire graph's *strongly connected components*, so latches
+  and other feedback loops stack vertically in one column instead of drifting
+  apart), the subcircuit definition-editing flow (edits a definition's body,
+  posts the parent), and the **undo/redo history** (snapshot stacks in the
+  editor, pushed before every mutation; works inside subcircuit editing).
 - **`waves.js`** — digital lanes for 1-bit signals and value bars for buses;
   wheel-zoom / drag-pan.
 

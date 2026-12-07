@@ -48,6 +48,12 @@ pins. Unconnected inputs read low.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, DMUX router.
 
+When a loaded circuit (example or imported JSON) has no `x`/`y` coordinates,
+the editor **auto-lays it out**: sources on the left, logic in the middle,
+outputs on the right, and feedback pairs — latches and other loops — stacked
+vertically in one column so they stay together. Drag anything afterwards to
+arrange freely; explicit coordinates are always respected.
+
 ## Inspecting a component
 
 Click a component to open the inspector. Available fields depend on type:
