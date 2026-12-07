@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from digisim.circuit import Circuit
+from digisim.cli import build_truth_table
 from digisim.core import CircuitError, OscillationError
 from digisim.sim import Simulation
 
@@ -109,6 +110,18 @@ def reset() -> dict:
         raise HTTPException(404, "no circuit loaded")
     state.sim.reset()
     return _response(state.sim)
+
+
+@app.post("/api/truth-table")
+def truth_table() -> dict:
+    if state.circuit is None:
+        raise HTTPException(404, "no circuit loaded")
+    try:
+        return build_truth_table(state.circuit)
+    except CircuitError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OscillationError as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.get("/api/examples")

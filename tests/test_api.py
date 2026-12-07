@@ -96,3 +96,26 @@ def test_reset():
     data = response.json()
     assert data["time"] == 0
     assert all(not o["value"] for o in data["outputs"])
+
+
+def test_truth_table_endpoint():
+    circuit = json.loads((EXAMPLES / "half_adder.json").read_text())
+    client.post("/api/circuit", json=circuit)
+    response = client.post("/api/truth-table")
+    assert response.status_code == 200
+    data = response.json()
+    assert [i["label"] for i in data["inputs"]] == ["A", "B"]
+    assert [o["label"] for o in data["outputs"]] == ["Carry", "Sum"]
+    # Output columns are sorted by id: Carry, then Sum.
+    assert data["rows"] == [
+        [False, False],  # 0 0
+        [False, True],   # 0 1
+        [False, True],   # 1 0
+        [True, False],   # 1 1
+    ]
+
+
+def test_truth_table_requires_outputs():
+    client.post("/api/circuit", json={"components": [{"id": "a", "type": "input"}]})
+    response = client.post("/api/truth-table")
+    assert response.status_code == 422

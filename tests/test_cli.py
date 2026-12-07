@@ -1,8 +1,19 @@
 from pathlib import Path
 
-from digisim.cli import main
+from digisim.cli import build_truth_table, main
+from digisim.circuit import Circuit
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+def test_build_truth_table_restores_inputs():
+    circuit = Circuit.from_file(EXAMPLES / "half_adder.json")
+    circuit.set_input("a", True)
+    table = build_truth_table(circuit)
+    assert len(table["rows"]) == 4
+    # Probing must not leave input state behind.
+    assert circuit.component("a").value is True
+    assert circuit.component("b").value is False
 
 
 def test_truth_table(capsys):

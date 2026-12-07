@@ -23,6 +23,10 @@
       <button id="run">Run</button>
       <button id="step">Step</button>
       <button id="reset">Reset</button>
+      <button id="truth">Truth table</button>
+      <button id="export">Export</button>
+      <button id="import">Import</button>
+      <input id="file-input" type="file" accept=".json,application/json" hidden>
     </div>
   </div>
 
@@ -46,8 +50,12 @@
       <table id="outputs"></table>
     </section>
     <section id="waveform-section">
-      <h2>Waveform</h2>
-      <div id="waveform" class="placeholder">run a simulation to see waveforms</div>
+      <div class="section-head">
+        <button id="tab-waveform" class="tab active">Waveform</button>
+        <button id="tab-truth" class="tab">Truth table</button>
+      </div>
+      <div id="waveform"></div>
+      <div id="truth-table" hidden></div>
     </section>
   </div>
 

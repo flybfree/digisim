@@ -1,6 +1,7 @@
 // app.js — digisim web UI: state, API calls, palette, inspector, panels.
 
 import { Editor } from "./editor.js";
+import { WaveformView } from "./waves.js";
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -40,6 +41,7 @@ const PALETTE = [
 let circuit = null; // live circuit JSON (source of truth for editing)
 let lastValid = null; // snapshot used to revert failed edits
 let editor = null;
+let waveView = null;
 
 // -- API --------------------------------------------------------------------
 
@@ -254,33 +256,87 @@ function renderOutputs(outputs) {
   }
 }
 
-const MAX_WAVEFORM_ROWS = 256;
-
 function renderWaveform(waveform) {
-  const box = $("#waveform");
-  const { signals, samples } = waveform;
-  if (!signals.length) {
-    box.className = "placeholder";
-    box.textContent = "run a simulation to see waveforms";
-    return;
-  }
-  box.className = "";
+  waveView.setData(waveform.signals, waveform.samples);
+}
+
+// -- truth table ---------------------------------------------------------------
+
+function renderTruth(data) {
+  const box = $("#truth-table");
+  box.innerHTML = "";
   const table = document.createElement("table");
   const head = table.insertRow();
-  head.insertCell().textContent = "t";
-  for (const signal of signals) head.insertCell().textContent = signal;
-  for (const [time, snapshot] of samples.slice(-MAX_WAVEFORM_ROWS)) {
-    const row = table.insertRow();
-    row.insertCell().textContent = time;
-    for (const signal of signals) {
-      const value = snapshot[signal];
-      const cell = row.insertCell();
+  for (const input of data.inputs) head.insertCell().textContent = input.label;
+  for (const output of data.outputs) {
+    const cell = head.insertCell();
+    cell.textContent = output.label;
+    cell.className = "truth-out";
+  }
+  for (const row of data.rows) {
+    const tr = table.insertRow();
+    const index = data.rows.indexOf(row);
+    const nIn = data.inputs.length;
+    for (let k = 0; k < nIn; k++) {
+      const bit = (index >> (nIn - 1 - k)) & 1;
+      const cell = tr.insertCell();
+      cell.textContent = bit ? "1" : "0";
+      cell.className = bit ? "sig-high" : "sig-low";
+    }
+    for (const value of row) {
+      const cell = tr.insertCell();
       cell.textContent = value ? "1" : "0";
-      cell.className = value ? "sig-high" : "sig-low";
+      cell.className = value ? "sig-high" : "sig-low truth-out";
     }
   }
-  box.innerHTML = "";
   box.appendChild(table);
+}
+
+function showDataTab(tab) {
+  $("#waveform").hidden = tab !== "waveform";
+  $("#truth-table").hidden = tab !== "truth";
+  $("#tab-waveform").classList.toggle("active", tab === "waveform");
+  $("#tab-truth").classList.toggle("active", tab === "truth");
+}
+
+async function showTruthTable() {
+  try {
+    const data = await api("/api/truth-table", { method: "POST" });
+    showError("");
+    renderTruth(data);
+    showDataTab("truth");
+  } catch (err) {
+    showError(String(err.message || err));
+  }
+}
+
+// -- save / load ---------------------------------------------------------------
+
+function exportCircuit() {
+  if (!circuit) {
+    showError("no circuit loaded");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(circuit, null, 2)], {
+    type: "application/json",
+  });
+  const anchor = document.createElement("a");
+  anchor.href = URL.createObjectURL(blob);
+  const slug = (circuit.name || "circuit")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_");
+  anchor.download = `${slug}.json`;
+  anchor.click();
+  URL.revokeObjectURL(anchor.href);
+}
+
+async function importCircuit(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    await loadCircuitData(data);
+  } catch (err) {
+    showError(`import failed: ${err.message || err}`);
+  }
 }
 
 // -- inspector --------------------------------------------------------------------
@@ -404,11 +460,22 @@ async function init() {
     onSelect: showInspector,
   });
   window.editor = editor; // for debugging and browser tests
+  waveView = new WaveformView($("#waveform"));
   buildPalette();
   $("#run").onclick = () => simulate(Number($("#steps").value) || 0);
   $("#step").onclick = () => simulate(1);
   $("#reset").onclick = resetSim;
   $("#new").onclick = newCircuit;
+  $("#truth").onclick = showTruthTable;
+  $("#export").onclick = exportCircuit;
+  $("#import").onclick = () => $("#file-input").click();
+  $("#file-input").onchange = (e) => {
+    const file = e.target.files[0];
+    if (file) importCircuit(file);
+    e.target.value = "";
+  };
+  $("#tab-waveform").onclick = () => showDataTab("waveform");
+  $("#tab-truth").onclick = showTruthTable;
   window.addEventListener("resize", () => editor.resize());
 
   try {

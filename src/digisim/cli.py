@@ -12,29 +12,55 @@ from digisim.sim import Simulation
 MAX_TRUTH_TABLE_INPUTS = 6
 
 
-def _format_table(circuit: Circuit) -> str:
+def build_truth_table(circuit: Circuit) -> dict:
+    """Enumerate all input combinations for a combinational circuit.
+
+    Returns ``{"inputs": [...], "outputs": [...], "rows": [[bool, ...]]}``.
+    Restores input values afterwards so probing does not disturb the
+    circuit's externally set state.
+    """
     inputs = sorted(circuit.input_components, key=lambda c: c.id)
     outputs = sorted(circuit.output_components, key=lambda c: c.id)
     if not outputs:
-        return "circuit has no output components"
+        raise CircuitError("circuit has no output components")
     if len(inputs) > MAX_TRUTH_TABLE_INPUTS:
-        return (
+        raise CircuitError(
             f"too many inputs for a truth table "
             f"({len(inputs)} > {MAX_TRUTH_TABLE_INPUTS})"
         )
-    header_in = " ".join(i.label for i in inputs)
-    header_out = " ".join(o.label for o in outputs)
-    lines = [f"{header_in} | {header_out}"]
+    saved = {c.id: c.value for c in inputs}
     sim = Simulation(circuit)
-    for value in range(2 ** len(inputs)):
-        bits = [
-            (value >> (len(inputs) - 1 - k)) & 1 for k in range(len(inputs))
-        ]
-        for comp, bit in zip(inputs, bits):
-            comp.set(bool(bit))
+    try:
+        rows = []
+        for value in range(2 ** len(inputs)):
+            bits = [
+                (value >> (len(inputs) - 1 - k)) & 1 for k in range(len(inputs))
+            ]
+            for comp, bit in zip(inputs, bits):
+                comp.set(bool(bit))
+            sim.settle()
+            rows.append([bool(o.outputs["out"]) for o in outputs])
+    finally:
+        for c in inputs:
+            c.set(saved[c.id])
         sim.settle()
+    return {
+        "inputs": [{"id": c.id, "label": c.label} for c in inputs],
+        "outputs": [{"id": c.id, "label": c.label} for c in outputs],
+        "rows": rows,
+    }
+
+
+def _format_table(circuit: Circuit) -> str:
+    table = build_truth_table(circuit)
+    header_in = " ".join(i["label"] for i in table["inputs"])
+    header_out = " ".join(o["label"] for o in table["outputs"])
+    lines = [f"{header_in} | {header_out}"]
+    n_in = len(table["inputs"])
+    for index, row in enumerate(table["rows"]):
+        bits = [(index >> (n_in - 1 - k)) & 1 for k in range(n_in)]
         row_in = " ".join("1" if b else "0" for b in bits)
-        row_out = " ".join("1" if o.outputs["out"] else "0" for o in outputs)
+        row_out = " ".join("1" if v else "0" for v in row)
         lines.append(f"{row_in}  | {row_out}")
     return "\n".join(lines)
 
