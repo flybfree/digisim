@@ -868,7 +868,7 @@ export class Editor {
         }
         ctx.fillText(text, s.x + sw / 2, s.y + sh / 2);
         if (this.gateStyle === "boxes" && BUBBLED.has(comp.type)) {
-          const br = Math.max(3, Math.min(sw, sh) * 0.11);
+          const br = Math.max(3, Math.min(sw, sh) * 0.13);
           ctx.beginPath();
           ctx.arc(s.x + sw - br, s.y + sh / 2, br, 0, Math.PI * 2);
           ctx.fillStyle = COLORS.bg;
@@ -909,7 +909,7 @@ export class Editor {
   // Shared geometry for distinctive-shape gates (draw + pin placement use
   // the same parameters so pins land on the traced curves).
   _gateGeom(type, x, y, w, h) {
-    const br = Math.max(2.5, Math.min(w, h) * 0.11);
+    const br = Math.max(2.5, Math.min(w, h) * 0.13); // bubble radius
     const bubbled = BUBBLED.has(type);
     const bw = w - (bubbled ? br * 2 + 2 : 0); // body right edge
     const isXor = type === "xor" || type === "xnor";
@@ -971,8 +971,11 @@ export class Editor {
       ctx.stroke();
     }
     if (BUBBLED.has(comp.type)) {
+      // Center the bubble on the body tip so it stays clear of the output
+      // pin dot at the right edge (otherwise the pin dot covers it and NOT
+      // looks identical to BUFF).
       ctx.beginPath();
-      ctx.arc(s.x + sw - g.br, s.y + sh / 2, g.br, 0, Math.PI * 2);
+      ctx.arc(s.x + g.bw, s.y + sh / 2, g.br, 0, Math.PI * 2);
       ctx.fillStyle = COLORS.body;
       ctx.fill();
       ctx.stroke();
@@ -1009,7 +1012,9 @@ export class Editor {
       const sp = this.toScreen(pos);
       const value = this.pinDisplayValue(comp, kind, pin);
       const isBus = busPins.has(pin);
-      const radius = Math.max(3, r * zoom);
+      // Smaller pin dots on gates so complement bubbles stay the dominant
+      // round shape at the output.
+      const radius = Math.max(2.5, (GATE_SHAPES.has(comp.type) ? PIN_HIT * 0.55 : r) * zoom);
       ctx.lineWidth = 1;
       ctx.strokeStyle = isBus ? COLORS.busOn : COLORS.border;
       if (isBus) {
