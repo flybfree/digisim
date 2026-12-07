@@ -188,3 +188,4 @@ box forms in both modes.
 - [x] Undo/redo
 
 Deferred: propagation delays, Verilog import, browser-side JS tests.
+Full working backlog: [TODO.md](TODO.md).
