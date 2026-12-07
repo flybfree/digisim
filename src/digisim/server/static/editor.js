@@ -140,8 +140,9 @@ const GATE_SHAPES = new Set([
 ]);
 // Gates with a negated (bubbled) output.
 const BUBBLED = new Set(["nand", "nor", "xnor", "not"]);
-// Distinctive-shape base type (nand->and etc.).
-const GATE_BASE = { nand: "and", nor: "or", xnor: "xor", not: "buff" };
+// Distinctive-shape base type (nand->and etc.); XOR family uses the OR body
+// plus an extra back arc (flagged by type).
+const GATE_BASE = { nand: "and", nor: "or", xor: "or", xnor: "or", not: "buff" };
 // ANSI/IEEE rectangular-symbol qualification labels.
 const ANSI_BOX_LABEL = {
   and: "&", nand: "&", or: "≥1", nor: "≥1", xor: "=1", xnor: "=1",
@@ -394,8 +395,17 @@ export class Editor {
     const index = names.indexOf(pinName);
     if (index < 0) return null;
     const r = this.compRect(comp);
-    const x = kind === "in" ? r.x : r.x + r.w;
+    let x = kind === "in" ? r.x : r.x + r.w;
     const y = r.y + (r.h * (index + 1)) / (names.length + 1);
+    // OR-family gates: sit the input pins on the curved back (on the extra
+    // arc for XOR/XNOR) instead of floating at the bounding-box edge.
+    const base = GATE_BASE[comp.type] || comp.type;
+    if (kind === "in" && base === "or" && GATE_SHAPES.has(comp.type)) {
+      const g = this._gateGeom(comp.type, r.x, r.y, r.w, r.h);
+      const t = (y - r.y) / r.h;
+      const onArc = (ax) => ax + 2 * (1 - t) * t * g.span * 0.22;
+      x = g.isXor ? onArc(r.x) : onArc(g.sx);
+    }
     return { x, y };
   }
 
@@ -896,56 +906,73 @@ export class Editor {
     ctx.stroke();
   }
 
-  // Trace the distinctive-shape outline of a scalar gate (ANSI/IEEE Std 91
-  // symbols). The output bubble, if any, is drawn separately.
-  _traceGate(type, x, y, w, h, ctx, br) {
+  // Shared geometry for distinctive-shape gates (draw + pin placement use
+  // the same parameters so pins land on the traced curves).
+  _gateGeom(type, x, y, w, h) {
+    const br = Math.max(2.5, Math.min(w, h) * 0.11);
+    const bubbled = BUBBLED.has(type);
+    const bw = w - (bubbled ? br * 2 + 2 : 0); // body right edge
+    const isXor = type === "xor" || type === "xnor";
+    const sx = x + (isXor ? br * 1.4 : 0); // OR body back start
+    const tipX = x + bw;
+    return { br, bw, sx, tipX, span: tipX - sx, isXor };
+  }
+
+  // Trace the distinctive-shape body outline of a scalar gate
+  // (ANSI/IEEE Std 91 symbols). The XOR back arc and bubble are separate.
+  _traceGate(type, x, y, w, h, ctx) {
     const mid = y + h / 2;
     const base = GATE_BASE[type] || type;
-    const bw = w - (BUBBLED.has(type) ? br * 2 + 2 : 0); // body right edge
+    const g = this._gateGeom(type, x, y, w, h);
     if (base === "and") {
-      const bx = x + Math.max(bw - h / 2, h * 0.15);
+      const bx = x + Math.max(g.bw - h / 2, h * 0.15);
       ctx.moveTo(x, y);
       ctx.lineTo(bx, y);
       ctx.arc(bx, mid, h / 2, -Math.PI / 2, Math.PI / 2);
       ctx.lineTo(x, y + h);
       ctx.closePath();
     } else if (base === "or") {
-      const offset = type === "xor" || type === "xnor" ? Math.max(3, br * 1.3) : 0;
-      const sx = x + offset;
-      const tipX = x + bw;
-      const span = tipX - sx;
+      const { sx, tipX, span } = g;
       ctx.moveTo(sx, y);
       ctx.quadraticCurveTo(sx + span * 0.55, y, tipX, mid);
       ctx.quadraticCurveTo(sx + span * 0.55, y + h, sx, y + h);
       ctx.quadraticCurveTo(sx + span * 0.22, mid, sx, y);
       ctx.closePath();
-      if (offset) {
-        // Extra back arc for XOR/XNOR.
-        ctx.moveTo(x, y);
-        ctx.quadraticCurveTo(x + span * 0.22, mid, x, y + h);
-      }
     } else {
       // buff / not: amplifier triangle.
       ctx.moveTo(x, y + h * 0.1);
-      ctx.lineTo(x + bw, mid);
+      ctx.lineTo(x + g.bw, mid);
       ctx.lineTo(x, y + h * 0.9);
       ctx.closePath();
     }
   }
 
+  // The second, outer back arc of the XOR/XNOR symbol.
+  _traceXorBack(x, y, h, span, ctx) {
+    const mid = y + h / 2;
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + span * 0.22, mid, x, y + h);
+  }
+
   _drawGateShape(comp, s, sw, sh, selected) {
     const ctx = this.ctx;
-    const br = Math.max(3, Math.min(sw, sh) * 0.11);
+    const g = this._gateGeom(comp.type, s.x, s.y, sw, sh);
     ctx.beginPath();
-    this._traceGate(comp.type, s.x, s.y, sw, sh, ctx, br);
+    this._traceGate(comp.type, s.x, s.y, sw, sh, ctx);
     ctx.fillStyle = COLORS.body;
     ctx.fill();
     ctx.lineWidth = selected ? 2 : 1.5;
     ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
     ctx.stroke();
+    if (g.isXor) {
+      // Stroke separately so the open subpath does not get filled.
+      ctx.beginPath();
+      this._traceXorBack(s.x, s.y, sh, g.span, ctx);
+      ctx.stroke();
+    }
     if (BUBBLED.has(comp.type)) {
       ctx.beginPath();
-      ctx.arc(s.x + sw - br, s.y + sh / 2, br, 0, Math.PI * 2);
+      ctx.arc(s.x + sw - g.br, s.y + sh / 2, g.br, 0, Math.PI * 2);
       ctx.fillStyle = COLORS.body;
       ctx.fill();
       ctx.stroke();
