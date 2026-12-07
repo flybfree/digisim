@@ -119,3 +119,34 @@ def test_truth_table_requires_outputs():
     client.post("/api/circuit", json={"components": [{"id": "a", "type": "input"}]})
     response = client.post("/api/truth-table")
     assert response.status_code == 422
+
+
+def test_bus_input_simulate():
+    circuit = {
+        "name": "bus passthrough",
+        "components": [
+            {"id": "d", "type": "input", "width": 4},
+            {"id": "o", "type": "output", "width": 4},
+        ],
+        "wires": [{"from": ["d", "out"], "to": ["o", "in"]}],
+    }
+    client.post("/api/circuit", json=circuit)
+    response = client.post("/api/simulate", json={"steps": 0, "inputs": {"d": 9}})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["outputs"][0]["value"] == 9
+    assert data["signals"]["o.out"] == 9
+
+
+def test_width_mismatch_422():
+    response = client.post(
+        "/api/circuit",
+        json={
+            "components": [
+                {"id": "a", "type": "constant", "width": 4},
+                {"id": "g", "type": "and"},
+            ],
+            "wires": [{"from": ["a", "out"], "to": ["g", "a"]}],
+        },
+    )
+    assert response.status_code == 422

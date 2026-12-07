@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from digisim.circuit import Circuit
 from digisim.cli import build_truth_table
-from digisim.core import CircuitError, OscillationError
+from digisim.core import CircuitError, OscillationError, _bits_to_int
 from digisim.sim import Simulation
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -40,7 +40,13 @@ app = FastAPI(title="digisim")
 
 class SimulateRequest(BaseModel):
     steps: int = Field(default=1, ge=0)
-    inputs: dict[str, bool] | None = None
+    # Accepts ints and booleans (bool is an int subclass; Input.set normalizes).
+    inputs: dict[str, int] | None = None
+
+
+def _json_value(value):
+    """JSON-safe pin value: int for buses, bool otherwise."""
+    return _bits_to_int(value) if isinstance(value, tuple) else value
 
 
 def _response(sim: Simulation) -> dict:
@@ -49,11 +55,16 @@ def _response(sim: Simulation) -> dict:
         "circuit_name": circuit.name,
         "time": sim.time,
         "inputs": [
-            {"id": c.id, "label": c.label, "value": c.value}
+            {"id": c.id, "label": c.label, "value": c.value, "width": c.width}
             for c in circuit.input_components
         ],
         "outputs": [
-            {"id": c.id, "label": c.label, "value": c.outputs["out"]}
+            {
+                "id": c.id,
+                "label": c.label,
+                "value": _json_value(c.outputs["out"]),
+                "width": c.width,
+            }
             for c in circuit.output_components
         ],
         "signals": circuit.signal_snapshot(),
@@ -91,7 +102,7 @@ def simulate(req: SimulateRequest) -> dict:
         raise HTTPException(404, "no circuit loaded")
     for comp_id, value in (req.inputs or {}).items():
         try:
-            state.circuit.set_input(comp_id, bool(value))
+            state.circuit.set_input(comp_id, value)
         except CircuitError as exc:
             raise HTTPException(422, str(exc)) from exc
     try:

@@ -112,7 +112,7 @@ class Simulation:
         for ff in self.flip_flops:
             ff.reset()
         for comp in self.circuit.components:
-            comp.outputs = {pin: False for pin in comp.output_pins}
+            comp.outputs = {pin: comp._zero("out", pin) for pin in comp.output_pins}
         self.time = 0
         self.recorder.clear()
         self.settle()

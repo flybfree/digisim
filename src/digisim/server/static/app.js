@@ -36,6 +36,19 @@ const PALETTE = [
       ["sr_ff", "SR FF"],
     ],
   },
+  {
+    group: "Bus",
+    items: [
+      ["merge", "Merge"],
+      ["split", "Split"],
+      ["and_n", "AND▸"],
+      ["or_n", "OR▸"],
+      ["xor_n", "XOR▸"],
+      ["not_n", "NOT▸"],
+      ["adder", "Adder"],
+      ["mux", "Mux"],
+    ],
+  },
 ];
 
 let circuit = null; // live circuit JSON (source of truth for editing)
@@ -162,8 +175,8 @@ function autoLayout(circuit) {
   }
   for (const [cx, list] of byCol) {
     list.forEach((c, i) => {
-      c.x = cx * 5;
-      c.y = i * 3.5;
+      c.x = cx * 8;
+      c.y = i * 4;
     });
   }
 }
@@ -206,11 +219,21 @@ function renderInputs(inputs) {
     row.className = "input-row";
     const label = document.createElement("label");
     label.textContent = input.label;
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = input.value;
-    checkbox.onchange = () => toggleInput(input.id, checkbox.checked);
-    row.append(label, checkbox);
+    let control;
+    if ((input.width ?? 1) > 1) {
+      control = document.createElement("input");
+      control.type = "number";
+      control.min = "0";
+      control.value = input.value;
+      control.className = "bus-value";
+      control.onchange = () => toggleInput(input.id, Number(control.value) || 0);
+    } else {
+      control = document.createElement("input");
+      control.type = "checkbox";
+      control.checked = Boolean(input.value);
+      control.onchange = () => toggleInput(input.id, control.checked);
+    }
+    row.append(label, control);
     box.appendChild(row);
   }
 }
@@ -233,6 +256,13 @@ async function toggleInput(inputId, value) {
   }
 }
 
+function formatValue(value) {
+  if (typeof value === "number") {
+    return `${value} (0x${value.toString(16)})`;
+  }
+  return value ? "1" : "0";
+}
+
 function renderOutputs(outputs) {
   const table = $("#outputs");
   table.innerHTML = "";
@@ -251,7 +281,7 @@ function renderOutputs(outputs) {
     const row = table.insertRow();
     row.insertCell().textContent = out.label;
     const value = row.insertCell();
-    value.textContent = out.value ? "1" : "0";
+    value.textContent = formatValue(out.value);
     value.className = out.value ? "sig-high" : "sig-low";
   }
 }
@@ -283,9 +313,10 @@ function renderTruth(data) {
       cell.textContent = bit ? "1" : "0";
       cell.className = bit ? "sig-high" : "sig-low";
     }
-    for (const value of row) {
+    for (const [i, value] of row.entries()) {
       const cell = tr.insertCell();
-      cell.textContent = value ? "1" : "0";
+      const width = data.outputs[i]?.width ?? 1;
+      cell.textContent = width > 1 ? formatValue(value) : value ? "1" : "0";
       cell.className = value ? "sig-high" : "sig-low truth-out";
     }
   }
@@ -375,19 +406,60 @@ function showInspector(selection) {
     labelRow.append(labelText, labelInput);
     box.appendChild(labelRow);
 
+    if (comp.type === "input" || comp.type === "constant" || comp.type === "output") {
+      const widthRow = document.createElement("label");
+      widthRow.className = "inspector-row";
+      const widthSpan = document.createElement("span");
+      widthSpan.textContent = "Width";
+      const widthInput = document.createElement("input");
+      widthInput.type = "number";
+      widthInput.min = "1";
+      widthInput.max = "32";
+      widthInput.value = comp.width ?? 1;
+      widthInput.onchange = () => {
+        comp.width = Math.min(32, Math.max(1, Number(widthInput.value) || 1));
+        persist();
+      };
+      widthRow.append(widthSpan, widthInput);
+      box.appendChild(widthRow);
+    }
+
     if (comp.type === "input" || comp.type === "constant") {
       const row = document.createElement("label");
       row.className = "inspector-row";
       const span = document.createElement("span");
       span.textContent = "Value";
-      const checkbox = document.createElement("input");
-      checkbox.type = "checkbox";
-      checkbox.checked = Boolean(comp.value);
-      checkbox.onchange = () => {
-        comp.value = checkbox.checked;
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.value = comp.value ?? 0;
+      input.onchange = () => {
+        comp.value = Math.max(0, Number(input.value) || 0);
         persist();
       };
-      row.append(span, checkbox);
+      row.append(span, input);
+      box.appendChild(row);
+    }
+
+    if (
+      ["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux"].includes(
+        comp.type
+      )
+    ) {
+      const row = document.createElement("label");
+      row.className = "inspector-row";
+      const span = document.createElement("span");
+      span.textContent = "Bits";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "1";
+      input.max = "32";
+      input.value = comp.bits ?? 4;
+      input.onchange = () => {
+        comp.bits = Math.min(32, Math.max(1, Number(input.value) || 4));
+        persist();
+      };
+      row.append(span, input);
       box.appendChild(row);
     }
 
@@ -458,6 +530,10 @@ async function init() {
   editor = new Editor($("#canvas"), {
     onStateChange: persist,
     onSelect: showInspector,
+    onWidthMismatch: (a, b, wa, wb) =>
+      showError(
+        `cannot connect ${a.comp.id}.${a.pin} (${wa}-bit) to ${b.comp.id}.${b.pin} (${wb}-bit): widths differ`
+      ),
   });
   window.editor = editor; // for debugging and browser tests
   waveView = new WaveformView($("#waveform"));

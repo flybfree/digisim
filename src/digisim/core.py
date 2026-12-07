@@ -1,14 +1,16 @@
 """Core simulation model: values, pins, components, and errors.
 
 The engine is a synchronous, event-driven simulator. Signals are Python
-booleans (``False`` = 0, ``True`` = 1). Components expose named input and
-output pins; wires connect an output pin to an input pin. ``sim.py`` drives
-evaluation.
+booleans for 1-bit pins and tuples of booleans (MSB-first) for bus pins.
+Components expose named input and output pins; wires connect an output pin
+to an input pin of the same width. ``sim.py`` drives evaluation.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+
+Value = bool | tuple[bool, ...]
 
 
 class SimulationError(Exception):
@@ -23,12 +25,37 @@ class OscillationError(SimulationError):
     """Raised when combinational logic fails to settle to a stable state."""
 
 
+def _int_to_bits(value: int, width: int) -> tuple[bool, ...]:
+    """Integer -> MSB-first bool tuple, masked to ``width`` bits."""
+    if width < 1:
+        raise CircuitError(f"width must be >= 1, got {width}")
+    mask = (1 << width) - 1
+    value = int(value) & mask
+    return tuple(bool((value >> (width - 1 - i)) & 1) for i in range(width))
+
+
+def _bits(value: int, width: int) -> Value:
+    """Integer -> pin value: plain bool for 1-bit, MSB-first tuple otherwise."""
+    bits = _int_to_bits(value, width)
+    return bits[0] if width == 1 else bits
+
+
+def _bits_to_int(bits) -> int:
+    """MSB-first bool tuple (or plain bool) -> integer."""
+    if isinstance(bits, bool):
+        return int(bits)
+    value = 0
+    for bit in bits:
+        value = (value << 1) | (1 if bit else 0)
+    return value
+
+
 class Component:
     """Base class for all circuit components.
 
     Subclasses declare ``input_pins`` / ``output_pins`` and implement
     :meth:`evaluate`, which computes the output pin values from the current
-    input values and simulation time.
+    input values and simulation time. Bus pins override :meth:`pin_width`.
     """
 
     type: str = "component"
@@ -40,13 +67,25 @@ class Component:
             raise CircuitError("component id must be a non-empty string")
         self.id = id
         self.label = label if label is not None else id
-        self.inputs: dict[str, bool] = {pin: False for pin in self.input_pins}
-        self.outputs: dict[str, bool] = {pin: False for pin in self.output_pins}
         # Editor layout position in grid cells; the engine ignores these.
         self.x: float | None = None
         self.y: float | None = None
+        self.inputs: dict[str, Value] = {
+            pin: self._zero("in", pin) for pin in self.input_pins
+        }
+        self.outputs: dict[str, Value] = {
+            pin: self._zero("out", pin) for pin in self.output_pins
+        }
 
-    def evaluate(self, time: int) -> dict[str, bool]:
+    def _zero(self, kind: str, pin: str) -> Value:
+        width = self.pin_width(kind, pin)
+        return False if width == 1 else tuple(False for _ in range(width))
+
+    def pin_width(self, kind: str, pin: str) -> int:
+        """Bit width of a pin; 1 for plain logic pins."""
+        return 1
+
+    def evaluate(self, time: int) -> dict[str, Value]:
         """Return the new output map given current inputs and sim time."""
         raise NotImplementedError
 
@@ -77,39 +116,88 @@ class Input(Component):
     input_pins: tuple[str, ...] = ()
     output_pins = ("out",)
 
-    def __init__(self, id: str, label: str | None = None, value: bool = False) -> None:
+    def __init__(
+        self, id: str, label: str | None = None, value: int = 0, width: int = 1
+    ) -> None:
+        self.width = width
         super().__init__(id, label)
-        self.value = bool(value)
+        if width < 1:
+            raise CircuitError(f"input width must be >= 1, got {width}")
+        self._value = _bits(value, width)
 
-    def set(self, value: bool) -> None:
-        self.value = bool(value)
+    def set(self, value: int | bool) -> None:
+        if value is True:
+            value = 1
+        elif value is False:
+            value = 0
+        self._value = _bits(int(value), self.width)
 
-    def evaluate(self, time: int) -> dict[str, bool]:
-        return {"out": self.value}
+    @property
+    def value(self) -> int:
+        return _bits_to_int(self._value)
+
+    @value.setter
+    def value(self, new_value: int | bool) -> None:
+        self.set(new_value)
+
+    def evaluate(self, time: int) -> dict[str, Value]:
+        return {"out": self._value}
 
     def reset(self) -> None:
-        self.value = False
+        self._value = _bits(0, self.width)
+
+    def pin_width(self, kind: str, pin: str) -> int:
+        return self.width
 
     def _extra_json(self) -> dict:
-        return {"value": self.value}
+        data: dict = {"value": self.value}
+        if self.width != 1:
+            data["width"] = self.width
+        return data
 
 
 class Constant(Component):
-    """Tied to logic 0 or 1."""
+    """Tied to a constant value (optionally multi-bit)."""
 
     type = "constant"
     input_pins: tuple[str, ...] = ()
     output_pins = ("out",)
 
-    def __init__(self, id: str, label: str | None = None, value: bool = False) -> None:
+    def __init__(
+        self, id: str, label: str | None = None, value: int = 0, width: int = 1
+    ) -> None:
+        self.width = width
         super().__init__(id, label)
-        self.value = bool(value)
+        if width < 1:
+            raise CircuitError(f"constant width must be >= 1, got {width}")
+        self._value = _bits(value, width)
 
-    def evaluate(self, time: int) -> dict[str, bool]:
-        return {"out": self.value}
+    def set(self, value: int | bool) -> None:
+        if value is True:
+            value = 1
+        elif value is False:
+            value = 0
+        self._value = _bits(int(value), self.width)
+
+    @property
+    def value(self) -> int:
+        return _bits_to_int(self._value)
+
+    @value.setter
+    def value(self, new_value: int | bool) -> None:
+        self.set(new_value)
+
+    def evaluate(self, time: int) -> dict[str, Value]:
+        return {"out": self._value}
+
+    def pin_width(self, kind: str, pin: str) -> int:
+        return self.width
 
     def _extra_json(self) -> dict:
-        return {"value": self.value}
+        data: dict = {"value": self.value}
+        if self.width != 1:
+            data["width"] = self.width
+        return data
 
 
 class Clock(Component):
@@ -129,7 +217,7 @@ class Clock(Component):
             raise CircuitError(f"clock period must be >= 2, got {period}")
         self.period = period
 
-    def evaluate(self, time: int) -> dict[str, bool]:
+    def evaluate(self, time: int) -> dict[str, Value]:
         half = max(1, self.period // 2)
         return {"out": (time // half) % 2 == 1}
 
@@ -144,8 +232,20 @@ class Output(Component):
     input_pins = ("in",)
     output_pins = ("out",)
 
-    def evaluate(self, time: int) -> dict[str, bool]:
+    def __init__(self, id: str, label: str | None = None, width: int = 1) -> None:
+        if width < 1:
+            raise CircuitError(f"output width must be >= 1, got {width}")
+        self.width = width
+        super().__init__(id, label)
+
+    def evaluate(self, time: int) -> dict[str, Value]:
         return {"out": self.inputs["in"]}
+
+    def pin_width(self, kind: str, pin: str) -> int:
+        return self.width
+
+    def _extra_json(self) -> dict:
+        return {"width": self.width} if self.width != 1 else {}
 
 
 @dataclass

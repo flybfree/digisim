@@ -7,7 +7,7 @@ live (combinational + sequential), and inspect waveforms.
 - **Server:** FastAPI (`src/digisim/server`)
 - **Frontend:** vanilla JS + canvas, no build step
 
-![schematic editor with waveforms](docs/screenshot.jpg)
+![4-bit adder: bus wires, waveform lanes, truth table](docs/screenshot.png)
 
 ## Quick start
 
@@ -36,10 +36,11 @@ Then open http://127.0.0.1:8000.
 | Pan / zoom canvas | Drag empty space / mouse wheel |
 | Cancel placement | Right click or `Esc` |
 | Simulate | **Run** (N steps), **Step** (1 step), **Reset** |
-| Inspect | Click a component: label, value, clock period; **Truth table**, **Export**/**Import** JSON |
-| Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan |
+| Inspect | Click a component: label, value, width/bits, clock period; **Truth table**, **Export**/**Import** JSON |
+| Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
-Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register.
+Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
+4-bit adder.
 
 ## API
 
@@ -69,10 +70,39 @@ Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register.
 ```
 
 Component types: `input`, `output`, `constant`, `clock`, `and`, `or`, `not`,
-`xor`, `xnor`, `nand`, `nor`, `buff`, `d_ff`, `t_ff`, `jk_ff`, `sr_ff`.
+`xor`, `xnor`, `nand`, `nor`, `buff`, `d_ff`, `t_ff`, `jk_ff`, `sr_ff`, plus
+bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`.
 Flip-flops sample on a rising edge of their `C` pin; edges cascade within a
 step, so ripple (asynchronous) counters work. Combinational loops raise an
 oscillation error instead of hanging.
+
+### Buses
+
+Multi-bit nets are carried on wires as a single value. `input`, `constant` and
+`output` take a `width`; bus gates, `adder`, `mux`, `merge` and `split` take a
+`bits` parameter. Wires between pins of different widths are rejected:
+
+```jsonc
+{
+  "name": "4-bit Adder",
+  "components": [
+    { "id": "a", "type": "constant", "label": "A", "value": 6, "width": 4 },
+    { "id": "add", "type": "adder", "bits": 4 },
+    { "id": "sum", "type": "output", "label": "Sum", "width": 4 },
+    { "id": "cout", "type": "output", "label": "Cout" }
+  ],
+  "wires": [
+    { "from": ["a", "out"], "to": ["add", "a"] },
+    { "from": ["add", "sum"], "to": ["sum", "in"] },
+    { "from": ["add", "cout"], "to": ["cout", "in"] }
+  ]
+}
+```
+
+In the editor, bus pins are drawn as squares and bus wires are thick blue; the
+inspector exposes **Width**/**Bits**. In waveforms, bus lanes plot the value
+with hex labels. Truth tables enumerate 1-bit inputs and hold bus inputs at
+their current value; bus outputs render as `15 (0xf)`.
 
 ## Roadmap
 
@@ -80,6 +110,7 @@ oscillation error instead of hanging.
 - [x] Milestone 2: FastAPI server + minimal UI
 - [x] Milestone 3: canvas schematic editor
 - [x] Milestone 4: waveform viewer, truth table, import/export
+- [x] Buses: multi-bit nets, merge/split, bus gates, adder, mux
 
-Deferred to v2: buses, sub-circuit hierarchy, propagation delays, Verilog
-import, undo/redo, browser-side JS tests.
+Deferred: sub-circuit hierarchy, propagation delays, Verilog import,
+undo/redo, browser-side JS tests.

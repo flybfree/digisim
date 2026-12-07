@@ -12,19 +12,30 @@ from digisim.core import (
     Input,
     Output,
     Wire,
+    _bits_to_int,
 )
 from digisim.core import Clock as ClockComponent
+from digisim.buses import BUS_TYPES
 from digisim.gates import GATE_TYPES
 from digisim.sequential import FLIP_FLOP_TYPES
 
 COMPONENT_TYPES: dict[str, type[Component]] = {
     **GATE_TYPES,
     **FLIP_FLOP_TYPES,
+    **BUS_TYPES,
     "input": Input,
     "output": Output,
     "constant": Constant,
     "clock": ClockComponent,
 }
+
+
+def _spec_value(spec: dict) -> int:
+    """Read a component ``value`` field, accepting legacy booleans."""
+    value = spec.get("value", 0)
+    if isinstance(value, bool):
+        return 1 if value else 0
+    return int(value)
 
 
 def build_component(spec: dict) -> Component:
@@ -40,9 +51,18 @@ def build_component(spec: dict) -> Component:
         raise CircuitError(f"component {type_name!r} needs a non-empty string id")
     label = spec.get("label")
     if type_name in ("input", "constant"):
-        comp: Component = cls(comp_id, label, value=bool(spec.get("value", False)))
+        comp: Component = cls(
+            comp_id,
+            label,
+            value=_spec_value(spec),
+            width=int(spec.get("width", 1)),
+        )
+    elif type_name == "output":
+        comp = cls(comp_id, label, width=int(spec.get("width", 1)))
     elif type_name == "clock":
         comp = cls(comp_id, label, period=int(spec.get("period", 2)))
+    elif type_name in BUS_TYPES:
+        comp = cls(comp_id, label, bits=int(spec.get("bits", 4)))
     else:
         comp = cls(comp_id, label)
     if spec.get("x") is not None:
@@ -107,6 +127,14 @@ class Circuit:
                     f"input pin {wire.to_comp}.{wire.to_pin} is driven by "
                     "more than one wire"
                 )
+            src_width = src.pin_width("out", wire.from_pin)
+            dst_width = dst.pin_width("in", wire.to_pin)
+            if src_width != dst_width:
+                raise CircuitError(
+                    f"width mismatch on wire {wire.from_comp}.{wire.from_pin} "
+                    f"({src_width}-bit) -> {wire.to_comp}.{wire.to_pin} "
+                    f"({dst_width}-bit)"
+                )
             driven.add(key)
 
     # -- accessors -------------------------------------------------------
@@ -129,7 +157,7 @@ class Circuit:
         except KeyError:
             raise CircuitError(f"unknown component: {comp_id!r}") from None
 
-    def set_input(self, comp_id: str, value: bool) -> None:
+    def set_input(self, comp_id: str, value: int | bool) -> None:
         comp = self.component(comp_id)
         if not isinstance(comp, Input):
             raise CircuitError(f"{comp_id!r} is not an input component")
@@ -150,13 +178,18 @@ class Circuit:
         for comp_id in self._by_id:
             self.apply_input_wires(comp_id)
 
-    def signal_snapshot(self) -> dict[str, bool]:
-        """Current value of every output pin, keyed ``comp.pin``."""
-        return {
-            f"{comp.id}.{pin}": value
-            for comp in self.components
-            for pin, value in comp.outputs.items()
-        }
+    def signal_snapshot(self) -> dict[str, bool | int]:
+        """Current value of every output pin, keyed ``comp.pin``.
+
+        Bus pins are reported as ints; 1-bit pins as booleans.
+        """
+        snapshot: dict[str, bool | int] = {}
+        for comp in self.components:
+            for pin, value in comp.outputs.items():
+                snapshot[f"{comp.id}.{pin}"] = (
+                    _bits_to_int(value) if isinstance(value, tuple) else value
+                )
+        return snapshot
 
     # -- serialization -----------------------------------------------------
 

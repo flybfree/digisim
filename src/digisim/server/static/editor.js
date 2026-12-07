@@ -28,6 +28,71 @@ export const PINS = {
   sr_ff: { in: ["C", "S", "R"], out: ["Q"] },
 };
 
+const BUS_BIT_PIN_NAMES = (comp) => {
+  // Display MSB on top: b{bits-1} .. b0
+  const bits = comp.bits ?? 4;
+  return Array.from({ length: bits }, (_, i) => `b${bits - 1 - i}`);
+};
+
+// Pin layout for a component spec, including parameterized bus types.
+export function pinsFor(comp) {
+  switch (comp.type) {
+    case "merge":
+      return { in: BUS_BIT_PIN_NAMES(comp), out: ["out"] };
+    case "split":
+      return { in: ["in"], out: BUS_BIT_PIN_NAMES(comp) };
+    case "not_n":
+      return { in: ["a"], out: ["out"] };
+    case "and_n":
+    case "or_n":
+    case "xor_n":
+      return { in: ["a", "b"], out: ["out"] };
+    case "adder":
+      return { in: ["a", "b", "cin"], out: ["sum", "cout"] };
+    case "mux":
+      return { in: ["a", "b", "sel"], out: ["out"] };
+    default:
+      return PINS[comp.type] || { in: [], out: [] };
+  }
+}
+
+// Set of pin names that carry multi-bit values.
+export function busPinsFor(comp) {
+  switch (comp.type) {
+    case "merge":
+      return new Set(["out"]);
+    case "split":
+      return new Set(["in"]);
+    case "not_n":
+      return new Set(["a", "out"]);
+    case "and_n":
+    case "or_n":
+    case "xor_n":
+      return new Set(["a", "b", "out"]);
+    case "adder":
+      return new Set(["a", "b", "sum"]);
+    case "mux":
+      return new Set(["a", "b", "out"]);
+    case "input":
+    case "constant":
+      return new Set((comp.width ?? 1) > 1 ? ["out"] : []);
+    case "output":
+      return new Set((comp.width ?? 1) > 1 ? ["in", "out"] : []);
+    default:
+      return new Set();
+  }
+}
+
+export function pinWidthFor(comp, pin) {
+  if (comp.type === "input" || comp.type === "constant" || comp.type === "output") {
+    return busPinsFor(comp).has(pin) ? comp.width ?? 1 : 1;
+  }
+  if (["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux"].includes(comp.type)) {
+    return busPinsFor(comp).has(pin) ? comp.bits ?? 4 : 1;
+  }
+  return 1;
+}
+
 const COLORS = {
   bg: "#14161a",
   grid: "#23272e",
@@ -40,6 +105,7 @@ const COLORS = {
   low: "#566070",
   wireOff: "#4a515c",
   wireOn: "#4caf50",
+  busOn: "#42a5f5",
 };
 
 function compSize(type) {
@@ -47,7 +113,11 @@ function compSize(type) {
   if (type === "not" || type === "buff") return [2.5, 2];
   if (type === "jk_ff" || type === "sr_ff") return [3, 3.2];
   if (["d_ff", "t_ff"].includes(type)) return [3, 2.6];
-  if (["input", "output", "constant", "clock"].includes(type)) return [3, 1.6];
+  if (["input", "output", "constant", "clock"].includes(type)) return [5, 1.6];
+  if (type === "adder" || type === "mux") return [3.6, 3.2];
+  if (["merge", "split"].includes(type)) return [3, 3.4];
+  if (["not_n"].includes(type)) return [3, 2.2];
+  if (["and_n", "or_n", "xor_n"].includes(type)) return [3.4, 2.8];
   return [3, 2.6]; // two-input gates
 }
 
@@ -71,11 +141,12 @@ function bezierPoint(p0, p1, t) {
 }
 
 export class Editor {
-  constructor(canvas, { onStateChange, onSelect } = {}) {
+  constructor(canvas, { onStateChange, onSelect, onWidthMismatch } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.onStateChange = onStateChange || (() => {});
     this.onSelect = onSelect || (() => {});
+    this.onWidthMismatch = onWidthMismatch || null;
     this.circuit = { name: "", components: [], wires: [] };
     this.signals = {}; // "comp.pin" -> bool
     this.camera = { x: -40, y: -40, zoom: 1 };
@@ -191,7 +262,7 @@ export class Editor {
   }
 
   pinWorldPos(comp, kind, pinName) {
-    const pins = PINS[comp.type] || { in: [], out: [] };
+    const pins = pinsFor(comp);
     const names = kind === "in" ? pins.in : pins.out;
     const index = names.indexOf(pinName);
     if (index < 0) return null;
@@ -211,8 +282,7 @@ export class Editor {
   _allPins() {
     const pins = [];
     for (const comp of this.circuit.components) {
-      const defs = PINS[comp.type];
-      if (!defs) continue;
+      const defs = pinsFor(comp);
       for (const pin of defs.in) {
         pins.push({ kind: "in", comp, pin, pos: this.pinWorldPos(comp, "in", pin) });
       }
@@ -324,9 +394,16 @@ export class Editor {
         y: Math.round(wp.y / GRID - h / 2),
       };
       if (this.placingType === "input" || this.placingType === "constant") {
-        comp.value = false;
+        comp.value = 0;
       }
       if (this.placingType === "clock") comp.period = 4;
+      if (
+        ["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux"].includes(
+          this.placingType
+        )
+      ) {
+        comp.bits = 4;
+      }
       this.circuit.components.push(comp);
       this.setPlacing(null);
       this.selected = { kind: "component", id: comp.id };
@@ -420,6 +497,12 @@ export class Editor {
     if (a.kind === "in" && b.kind === "out") [a, b] = [b, a];
     if (a.kind !== "out" || b.kind !== "in") return false; // need out -> in
     if (a.comp.id === b.comp.id) return false;
+    const widthA = pinWidthFor(a.comp, a.pin);
+    const widthB = pinWidthFor(b.comp, b.pin);
+    if (widthA !== widthB) {
+      this.onWidthMismatch?.(a, b, widthA, widthB);
+      return false;
+    }
     const dup = this.circuit.wires.some(
       (w) => w.to[0] === b.comp.id && w.to[1] === b.pin
     );
@@ -497,6 +580,8 @@ export class Editor {
     const s0 = this.toScreen(p0);
     const s1 = this.toScreen(p1);
     const value = this.signalFor(wire.from[0], wire.from[1]);
+    const srcComp = this.circuit.components.find((c) => c.id === wire.from[0]);
+    const isBus = srcComp ? busPinsFor(srcComp).has(wire.from[1]) : false;
     const selected =
       this.selected && this.selected.kind === "wire" && this.selected.index === index;
     ctx.beginPath();
@@ -506,12 +591,16 @@ export class Editor {
     );
     ctx.moveTo(s0.x, s0.y);
     ctx.bezierCurveTo(s0.x + dx, s0.y, s1.x - dx, s1.y, s1.x, s1.y);
-    ctx.lineWidth = selected ? 3 : 2;
+    ctx.lineWidth = selected ? 3 : isBus ? 3 : 2;
     ctx.strokeStyle = selected
       ? COLORS.selected
-      : value === true
-        ? COLORS.wireOn
-        : COLORS.wireOff;
+      : isBus
+        ? typeof value === "number" && value > 0
+          ? COLORS.busOn
+          : COLORS.wireOff
+        : value === true
+          ? COLORS.wireOn
+          : COLORS.wireOff;
     ctx.stroke();
   }
 
@@ -556,23 +645,37 @@ export class Editor {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const label = comp.label || comp.type;
-      let offsetY = 0;
       if (["input", "output", "constant"].includes(comp.type)) {
-        const value =
-          comp.type === "input" || comp.type === "constant"
-            ? Boolean(comp.value)
-            : this.signalFor(comp.id, "in") === true;
-        ctx.fillText(
-          `${label} = ${value ? 1 : 0}`,
-          s.x + sw / 2,
-          s.y + sh / 2
-        );
-        offsetY = 0;
+        const width = comp.width ?? 1;
+        let display;
+        if (comp.type === "output") {
+          // The signal snapshot only carries output pins; follow the driving wire.
+          const sig = this.pinDisplayValue(comp, "in", "in");
+          display =
+            sig === null || sig === undefined
+              ? 0
+              : typeof sig === "number"
+                ? sig
+                : sig
+                  ? 1
+                  : 0;
+        } else {
+          display = comp.value ?? 0;
+        }
+        const shown = width > 1 ? `${display} (0x${Number(display).toString(16)})` : display ? "1" : "0";
+        ctx.fillText(`${label} = ${shown}`, s.x + sw / 2, s.y + sh / 2);
       } else if (comp.type === "clock") {
         ctx.fillText(label, s.x + sw / 2, s.y + sh * 0.3);
         this._drawClockIcon(s.x, s.y + sh * 0.45, sw, sh * 0.4);
       } else {
-        ctx.fillText(label, s.x + sw / 2, s.y + sh / 2 + offsetY);
+        ctx.fillText(label, s.x + sw / 2, s.y + sh / 2);
+      }
+      // Bit-width badge for parameterized bus components.
+      if (comp.bits && this.camera.zoom > 0.6) {
+        ctx.fillStyle = COLORS.busOn;
+        ctx.font = `${Math.max(8, 9 * this.camera.zoom)}px system-ui, sans-serif`;
+        ctx.textAlign = "right";
+        ctx.fillText(`${comp.bits}b`, s.x + sw - 4, s.y + 9 * this.camera.zoom);
       }
     }
 
@@ -595,25 +698,49 @@ export class Editor {
     ctx.stroke();
   }
 
+  // Value at a pin for display: output pins come from the signal snapshot;
+  // input pins fall back to the value on the wire driving them.
+  pinDisplayValue(comp, kind, pin) {
+    const direct = this.signalFor(comp.id, pin);
+    if (direct !== null && direct !== undefined) return direct;
+    if (kind === "in") {
+      const wire = this.circuit.wires.find(
+        (w) => w.to[0] === comp.id && w.to[1] === pin
+      );
+      if (wire) return this.signalFor(wire.from[0], wire.from[1]);
+    }
+    return null;
+  }
+
   _drawPins(comp, s, sw, sh) {
     const ctx = this.ctx;
-    const defs = PINS[comp.type];
-    if (!defs) return;
+    const defs = pinsFor(comp);
+    const busPins = busPinsFor(comp);
     const zoom = this.camera.zoom;
     const r = PIN_HIT * 0.75;
     const drawPin = (kind, pin, index, count) => {
       const pos = this.pinWorldPos(comp, kind, pin);
       const sp = this.toScreen(pos);
-      const value = this.signalFor(comp.id, pin);
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, Math.max(3, r * zoom), 0, Math.PI * 2);
-      ctx.fillStyle =
-        value === true ? COLORS.high : value === false ? COLORS.low : COLORS.bg;
-      ctx.fill();
+      const value = this.pinDisplayValue(comp, kind, pin);
+      const isBus = busPins.has(pin);
+      const radius = Math.max(3, r * zoom);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = COLORS.border;
-      ctx.stroke();
-      if (zoom > 0.55 && (kind === "in" || defs.out.length > 1 || comp.type.endsWith("_ff"))) {
+      ctx.strokeStyle = isBus ? COLORS.busOn : COLORS.border;
+      if (isBus) {
+        // Square marker for multi-bit pins.
+        ctx.fillStyle =
+          typeof value === "number" && value > 0 ? COLORS.busOn : COLORS.bg;
+        ctx.fillRect(sp.x - radius, sp.y - radius, radius * 2, radius * 2);
+        ctx.strokeRect(sp.x - radius, sp.y - radius, radius * 2, radius * 2);
+      } else {
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
+        ctx.fillStyle =
+          value === true ? COLORS.high : value === false ? COLORS.low : COLORS.bg;
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (zoom > 0.55) {
         ctx.fillStyle = COLORS.dim;
         ctx.font = `${Math.max(8, 9 * zoom)}px system-ui, sans-serif`;
         ctx.textBaseline = "middle";
@@ -626,8 +753,42 @@ export class Editor {
         }
       }
     };
-    defs.in.forEach((pin, i) => drawPin("in", pin, i, defs.in.length));
-    defs.out.forEach((pin, i) => drawPin("out", pin, i, defs.out.length));
+    const singlePinIO =
+      ["input", "output", "constant", "clock"].includes(comp.type);
+    defs.in.forEach((pin, i) => {
+      if (!singlePinIO || defs.in.length > 1) drawPin("in", pin, i, defs.in.length);
+      else this.drawPinSilent(comp, "in", pin);
+    });
+    defs.out.forEach((pin, i) => {
+      if (!singlePinIO || defs.out.length > 1) drawPin("out", pin, i, defs.out.length);
+      else this.drawPinSilent(comp, "out", pin);
+    });
+  }
+
+  // Draw a lone pin without its name label (input/constant/output/clock boxes
+  // already show their value or label where the name would collide).
+  drawPinSilent(comp, kind, pin) {
+    const ctx = this.ctx;
+    const pos = this.pinWorldPos(comp, kind, pin);
+    const sp = this.toScreen(pos);
+    const value = this.pinDisplayValue(comp, kind, pin);
+    const isBus = busPinsFor(comp).has(pin);
+    const radius = Math.max(3, PIN_HIT * 0.75 * 0.75 * this.camera.zoom);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = isBus ? COLORS.busOn : COLORS.border;
+    if (isBus) {
+      ctx.fillStyle =
+        typeof value === "number" && value > 0 ? COLORS.busOn : COLORS.bg;
+      ctx.fillRect(sp.x - radius, sp.y - radius, radius * 2, radius * 2);
+      ctx.strokeRect(sp.x - radius, sp.y - radius, radius * 2, radius * 2);
+    } else {
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, radius, 0, Math.PI * 2);
+      ctx.fillStyle =
+        value === true ? COLORS.high : value === false ? COLORS.low : COLORS.bg;
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   _drawGhost() {

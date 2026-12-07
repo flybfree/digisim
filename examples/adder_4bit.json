@@ -1,0 +1,18 @@
+{
+  "name": "4-bit Adder",
+  "components": [
+    { "id": "a", "type": "constant", "label": "A", "value": 6, "width": 4 },
+    { "id": "b", "type": "constant", "label": "B", "value": 9, "width": 4 },
+    { "id": "cin", "type": "input", "label": "Cin" },
+    { "id": "add", "type": "adder", "label": "ADD", "bits": 4 },
+    { "id": "sum", "type": "output", "label": "Sum", "width": 4 },
+    { "id": "cout", "type": "output", "label": "Cout" }
+  ],
+  "wires": [
+    { "from": ["a", "out"], "to": ["add", "a"] },
+    { "from": ["b", "out"], "to": ["add", "b"] },
+    { "from": ["cin", "out"], "to": ["add", "cin"] },
+    { "from": ["add", "sum"], "to": ["sum", "in"] },
+    { "from": ["add", "cout"], "to": ["cout", "in"] }
+  ]
+}

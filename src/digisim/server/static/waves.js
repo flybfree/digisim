@@ -169,6 +169,14 @@ export class WaveformView {
       ctx.fillText(signal, GUTTER - 8, y0 + LANE_H / 2 - 2);
       ctx.textAlign = "left";
 
+      const firstValue = this.samples.length
+        ? this.samples[0][1][signal]
+        : undefined;
+      if (typeof firstValue === "number") {
+        this._drawBusLane(signal, y0);
+        return;
+      }
+
       const yHigh = y0 + 5;
       const yLow = y0 + LANE_H - 9;
       ctx.strokeStyle = COLORS.trace;
@@ -192,5 +200,50 @@ export class WaveformView {
       ctx.stroke();
       ctx.lineWidth = 1;
     });
+  }
+
+  _drawBusLane(signal, y0) {
+    const ctx = this.ctx;
+    const tMin = this.samples.length ? this.samples[0][0] : 0;
+    let prev = null;
+    let runStart = 0;
+    const flush = (endT, value) => {
+      const x0 = GUTTER + (runStart - tMin) * this.scale - this.offset;
+      const x1 = GUTTER + (endT - tMin) * this.scale - this.offset + this.scale;
+      if (x1 < GUTTER || x0 > this.canvas.clientWidth) return;
+      const changed = prev !== null && value !== prev;
+      ctx.strokeStyle = "rgba(66, 165, 245, 0.8)";
+      ctx.lineWidth = 1.4;
+      const top = y0 + 6;
+      const bottom = y0 + LANE_H - 10;
+      // Horizontal bar at the value level.
+      ctx.beginPath();
+      ctx.moveTo(Math.max(x0, GUTTER), bottom - 4);
+      ctx.lineTo(x1, bottom - 4);
+      ctx.stroke();
+      if (changed) {
+        ctx.beginPath();
+        ctx.moveTo(x0, bottom - 4);
+        ctx.lineTo(x0, y0 + 4);
+        ctx.stroke();
+      }
+      if (this.scale > 24) {
+        ctx.fillStyle = "#8ab4f8";
+        ctx.font = "10px ui-monospace, monospace";
+        ctx.textBaseline = "top";
+        ctx.fillText(`0x${Number(value).toString(16)}`, Math.max(x0 + 3, GUTTER + 3), y0 + 2);
+      }
+    };
+    this.samples.forEach(([t, snapshot], i) => {
+      const value = snapshot[signal];
+      const next = this.samples[i + 1];
+      if (prev === null || value !== prev) {
+        if (prev !== null) flush(t - 1, prev);
+        prev = value;
+        runStart = t;
+      }
+      if (!next) flush(t, value);
+    });
+    ctx.lineWidth = 1;
   }
 }

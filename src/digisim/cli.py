@@ -6,16 +6,22 @@ import argparse
 import sys
 
 from digisim.circuit import Circuit
-from digisim.core import CircuitError
+from digisim.core import CircuitError, _bits_to_int
 from digisim.sim import Simulation
 
 MAX_TRUTH_TABLE_INPUTS = 6
 
 
-def build_truth_table(circuit: Circuit) -> dict:
-    """Enumerate all input combinations for a combinational circuit.
+def _table_value(value):
+    """Normalize a pin value for the truth table: int for buses, bool otherwise."""
+    return _bits_to_int(value) if isinstance(value, tuple) else bool(value)
 
-    Returns ``{"inputs": [...], "outputs": [...], "rows": [[bool, ...]]}``.
+
+def build_truth_table(circuit: Circuit) -> dict:
+    """Enumerate all combinations of the 1-bit inputs of a combinational
+    circuit. Bus inputs keep their current values during enumeration.
+
+    Returns ``{"inputs": [...], "outputs": [...], "rows": [[...]]}``.
     Restores input values afterwards so probing does not disturb the
     circuit's externally set state.
     """
@@ -23,32 +29,52 @@ def build_truth_table(circuit: Circuit) -> dict:
     outputs = sorted(circuit.output_components, key=lambda c: c.id)
     if not outputs:
         raise CircuitError("circuit has no output components")
-    if len(inputs) > MAX_TRUTH_TABLE_INPUTS:
+    one_bit = [c for c in inputs if c.width == 1]
+    if len(one_bit) > MAX_TRUTH_TABLE_INPUTS:
         raise CircuitError(
             f"too many inputs for a truth table "
-            f"({len(inputs)} > {MAX_TRUTH_TABLE_INPUTS})"
+            f"({len(one_bit)} > {MAX_TRUTH_TABLE_INPUTS})"
         )
     saved = {c.id: c.value for c in inputs}
     sim = Simulation(circuit)
     try:
         rows = []
-        for value in range(2 ** len(inputs)):
+        for value in range(2 ** len(one_bit)):
             bits = [
-                (value >> (len(inputs) - 1 - k)) & 1 for k in range(len(inputs))
+                (value >> (len(one_bit) - 1 - k)) & 1 for k in range(len(one_bit))
             ]
-            for comp, bit in zip(inputs, bits):
+            for comp, bit in zip(one_bit, bits):
                 comp.set(bool(bit))
             sim.settle()
-            rows.append([bool(o.outputs["out"]) for o in outputs])
+            rows.append([_table_value(o.outputs["out"]) for o in outputs])
     finally:
         for c in inputs:
             c.set(saved[c.id])
         sim.settle()
     return {
-        "inputs": [{"id": c.id, "label": c.label} for c in inputs],
-        "outputs": [{"id": c.id, "label": c.label} for c in outputs],
+        "inputs": [
+            {"id": c.id, "label": c.label, "width": c.width} for c in one_bit
+        ],
+        "all_inputs": [
+            {"id": c.id, "label": c.label, "width": c.width} for c in inputs
+        ],
+        "outputs": [
+            {
+                "id": c.id,
+                "label": c.label,
+                "width": c.width,
+            }
+            for c in outputs
+        ],
         "rows": rows,
     }
+
+
+def _format_value(value) -> str:
+    if isinstance(value, tuple):
+        number = _bits_to_int(value)
+        return f"{number} (0x{number:X})"
+    return "1" if value else "0"
 
 
 def _format_table(circuit: Circuit) -> str:
@@ -60,8 +86,12 @@ def _format_table(circuit: Circuit) -> str:
     for index, row in enumerate(table["rows"]):
         bits = [(index >> (n_in - 1 - k)) & 1 for k in range(n_in)]
         row_in = " ".join("1" if b else "0" for b in bits)
-        row_out = " ".join("1" if v else "0" for v in row)
+        row_out = " ".join(
+            "1" if v is True else "0" if v is False else str(v) for v in row
+        )
         lines.append(f"{row_in}  | {row_out}")
+    if any(i["width"] != 1 for i in table["all_inputs"]):
+        lines.append("(bus inputs held at current value)")
     return "\n".join(lines)
 
 
@@ -109,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
     outputs = sorted(circuit.output_components, key=lambda c: c.id)
     if outputs:
         for out in outputs:
-            print(f"{out.label} = {'1' if out.outputs['out'] else '0'}")
+            print(f"{out.label} = {_format_value(out.outputs['out'])}")
     else:
         print("circuit has no output components")
     if args.wave:

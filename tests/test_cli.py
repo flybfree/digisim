@@ -12,8 +12,34 @@ def test_build_truth_table_restores_inputs():
     table = build_truth_table(circuit)
     assert len(table["rows"]) == 4
     # Probing must not leave input state behind.
-    assert circuit.component("a").value is True
-    assert circuit.component("b").value is False
+    assert circuit.component("a").value == 1
+    assert circuit.component("b").value == 0
+
+
+def test_truth_table_skips_bus_inputs():
+    circuit = Circuit.from_json(
+        {
+            "components": [
+                {"id": "sel", "type": "input"},
+                {"id": "d", "type": "input", "width": 4, "value": 9},
+                {"id": "m", "type": "mux", "bits": 4},
+                {"id": "zero", "type": "constant", "value": 0, "width": 4},
+                {"id": "out", "type": "output", "width": 4},
+            ],
+            "wires": [
+                {"from": ["zero", "out"], "to": ["m", "a"]},
+                {"from": ["d", "out"], "to": ["m", "b"]},
+                {"from": ["sel", "out"], "to": ["m", "sel"]},
+                {"from": ["m", "out"], "to": ["out", "in"]},
+            ],
+        }
+    )
+    table = build_truth_table(circuit)
+    # Only the 1-bit input is enumerated; the bus input stays at 9.
+    assert [i["id"] for i in table["inputs"]] == ["sel"]
+    assert [i["id"] for i in table["all_inputs"]] == ["d", "sel"]
+    # Rows are output-value lists: 1-bit input 0 -> mux picks a=0, 1 -> b=9.
+    assert table["rows"] == [[0], [9]]
 
 
 def test_truth_table(capsys):

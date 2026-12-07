@@ -203,6 +203,15 @@ th { color: var(--dim); font-weight: 600; }
 
 .placeholder { color: var(--dim); font-style: italic; font-size: 0.85rem; }
 
+.input-row input[type="number"] {
+  width: 5.5rem;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.2rem 0.4rem;
+}
+
 .section-head { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; }
 .tab {
   font-size: 0.75rem;

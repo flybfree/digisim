@@ -79,3 +79,17 @@ def test_register_4bit():
     assert circuit.component("q1").outputs["out"] is False
     assert circuit.component("q2").outputs["out"] is True
     assert circuit.component("q3").outputs["out"] is True
+
+
+def test_adder_example():
+    circuit = Circuit.from_file(EXAMPLES / "adder_4bit.json")
+    sim = Simulation(circuit)
+    sim.settle()
+    snapshot = circuit.signal_snapshot()
+    assert snapshot["sum.out"] == 15  # 6 + 9 + 0
+    assert snapshot["cout.out"] is False
+    circuit.set_input("cin", 1)
+    sim.settle()
+    snapshot = circuit.signal_snapshot()
+    assert snapshot["sum.out"] == 0  # 16 overflows 4 bits
+    assert snapshot["cout.out"] is True
