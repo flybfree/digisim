@@ -10,37 +10,47 @@
   <header>
     <h1>digisim</h1>
     <span id="circuit-name">no circuit loaded</span>
+    <span class="spacer"></span>
+    <button id="new">New circuit</button>
   </header>
+
+  <div id="toolbar">
+    <div id="palette"></div>
+    <div class="toolbar-right">
+      <label class="steps-label">Steps
+        <input id="steps" type="number" value="8" min="0" step="1">
+      </label>
+      <button id="run">Run</button>
+      <button id="step">Step</button>
+      <button id="reset">Reset</button>
+    </div>
+  </div>
+
+  <div id="error" class="error" hidden></div>
+
   <main>
-    <aside id="sidebar">
-      <section>
-        <h2>Examples</h2>
+    <div id="canvas-wrap">
+      <canvas id="canvas"></canvas>
+      <div id="inspector" hidden></div>
+      <div id="examples-bar">
+        <span>Examples:</span>
         <ul id="examples"></ul>
-      </section>
-      <section>
-        <h2>Inputs</h2>
-        <div id="inputs" class="placeholder">load a circuit first</div>
-      </section>
-      <section>
-        <h2>Controls</h2>
-        <label class="steps-label">Steps
-          <input id="steps" type="number" value="8" min="0" step="1">
-        </label>
-        <div class="controls">
-          <button id="run">Run</button>
-          <button id="step">Step</button>
-          <button id="reset">Reset</button>
-        </div>
-      </section>
-    </aside>
-    <section id="main-panel">
-      <div id="error" class="error" hidden></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="bottom">
+    <section id="outputs-section">
       <h2>Outputs</h2>
+      <div id="inputs" class="placeholder">no circuit loaded</div>
       <table id="outputs"></table>
+    </section>
+    <section id="waveform-section">
       <h2>Waveform</h2>
       <div id="waveform" class="placeholder">run a simulation to see waveforms</div>
     </section>
-  </main>
-  <script src="app.js"></script>
+  </div>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>

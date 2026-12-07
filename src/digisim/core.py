@@ -42,6 +42,9 @@ class Component:
         self.label = label if label is not None else id
         self.inputs: dict[str, bool] = {pin: False for pin in self.input_pins}
         self.outputs: dict[str, bool] = {pin: False for pin in self.output_pins}
+        # Editor layout position in grid cells; the engine ignores these.
+        self.x: float | None = None
+        self.y: float | None = None
 
     def evaluate(self, time: int) -> dict[str, bool]:
         """Return the new output map given current inputs and sim time."""
@@ -56,6 +59,10 @@ class Component:
         data: dict = {"id": self.id, "type": self.type}
         if self.label != self.id:
             data["label"] = self.label
+        if self.x is not None:
+            data["x"] = self.x
+        if self.y is not None:
+            data["y"] = self.y
         data.update(self._extra_json())
         return data
 

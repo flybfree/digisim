@@ -1,6 +1,47 @@
-"use strict";
+// app.js — digisim web UI: state, API calls, palette, inspector, panels.
+
+import { Editor } from "./editor.js";
 
 const $ = (sel) => document.querySelector(sel);
+
+const PALETTE = [
+  {
+    group: "Sources",
+    items: [
+      ["input", "Input"],
+      ["constant", "Const"],
+      ["clock", "Clock"],
+    ],
+  },
+  {
+    group: "Gates",
+    items: [
+      ["and", "AND"],
+      ["or", "OR"],
+      ["not", "NOT"],
+      ["xor", "XOR"],
+      ["xnor", "XNOR"],
+      ["nand", "NAND"],
+      ["nor", "NOR"],
+      ["buff", "BUFF"],
+    ],
+  },
+  {
+    group: "Memory",
+    items: [
+      ["d_ff", "D FF"],
+      ["t_ff", "T FF"],
+      ["jk_ff", "JK FF"],
+      ["sr_ff", "SR FF"],
+    ],
+  },
+];
+
+let circuit = null; // live circuit JSON (source of truth for editing)
+let lastValid = null; // snapshot used to revert failed edits
+let editor = null;
+
+// -- API --------------------------------------------------------------------
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -21,6 +62,134 @@ function showError(message) {
   }
 }
 
+// -- persistence ------------------------------------------------------------
+
+async function persist() {
+  lastValid = structuredClone(circuit);
+  try {
+    const data = await api("/api/circuit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(circuit),
+    });
+    circuit = data;
+    editor.setCircuit(circuit);
+    showError("");
+    if (editor.selected) showInspector(editor.selected);
+    await refresh();
+  } catch (err) {
+    circuit = lastValid;
+    editor.setCircuit(circuit);
+    showError(String(err.message || err));
+  }
+}
+
+async function refresh() {
+  try {
+    const result = await api("/api/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ steps: 0 }),
+    });
+    editor.setSignals(result.signals);
+    renderInputs(result.inputs);
+    renderOutputs(result.outputs);
+    $("#circuit-name").textContent = `${result.circuit_name} — t=${result.time}`;
+  } catch (err) {
+    showError(String(err.message || err));
+  }
+}
+
+async function simulate(steps) {
+  try {
+    const result = await api("/api/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ steps }),
+    });
+    showError("");
+    editor.setSignals(result.signals);
+    renderOutputs(result.outputs);
+    renderWaveform(result.waveform);
+    $("#circuit-name").textContent = `${result.circuit_name} — t=${result.time}`;
+  } catch (err) {
+    showError(String(err.message || err));
+  }
+}
+
+async function resetSim() {
+  try {
+    const result = await api("/api/reset", { method: "POST" });
+    showError("");
+    editor.setSignals(result.signals);
+    renderOutputs(result.outputs);
+    renderWaveform(result.waveform);
+    $("#circuit-name").textContent = `${result.circuit_name} — t=${result.time}`;
+  } catch (err) {
+    showError(String(err.message || err));
+  }
+}
+
+// -- loading circuits ---------------------------------------------------------
+
+function autoLayout(circuit) {
+  const needs = circuit.components.some((c) => c.x == null || c.y == null);
+  if (!needs) return;
+  const wires = circuit.wires || [];
+  const col = new Map(circuit.components.map((c) => [c.id, 0]));
+  const sourcesOf = (id) => wires.filter((w) => w.to[0] === id).map((w) => w.from[0]);
+  for (let pass = 0; pass <= circuit.components.length; pass++) {
+    let changed = false;
+    for (const c of circuit.components) {
+      const srcs = sourcesOf(c.id);
+      if (srcs.length) {
+        const m = Math.max(...srcs.map((s) => col.get(s) ?? 0)) + 1;
+        if (m > col.get(c.id)) {
+          col.set(c.id, m);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  const byCol = new Map();
+  for (const c of circuit.components) {
+    const k = col.get(c.id) ?? 0;
+    if (!byCol.has(k)) byCol.set(k, []);
+    byCol.get(k).push(c);
+  }
+  for (const [cx, list] of byCol) {
+    list.forEach((c, i) => {
+      c.x = cx * 5;
+      c.y = i * 3.5;
+    });
+  }
+}
+
+async function loadCircuitData(data) {
+  autoLayout(data);
+  circuit = data;
+  editor.setCircuit(circuit);
+  editor.fitToContent();
+  await persist();
+  renderWaveform({ signals: [], samples: [] });
+}
+
+async function loadExample(name) {
+  try {
+    const data = await api(`/api/examples/${encodeURIComponent(name)}`);
+    await loadCircuitData(data);
+  } catch (err) {
+    showError(String(err.message || err));
+  }
+}
+
+async function newCircuit() {
+  await loadCircuitData({ name: "Untitled", components: [], wires: [] });
+}
+
+// -- panels ---------------------------------------------------------------------
+
 function renderInputs(inputs) {
   const box = $("#inputs");
   box.innerHTML = "";
@@ -38,10 +207,27 @@ function renderInputs(inputs) {
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
     checkbox.checked = input.value;
-    checkbox.dataset.inputId = input.id;
     checkbox.onchange = () => toggleInput(input.id, checkbox.checked);
     row.append(label, checkbox);
     box.appendChild(row);
+  }
+}
+
+async function toggleInput(inputId, value) {
+  // Update the local circuit too so the editor ghost/state stays in sync.
+  const comp = circuit.components.find((c) => c.id === inputId);
+  if (comp) comp.value = value;
+  try {
+    const result = await api("/api/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ steps: 0, inputs: { [inputId]: value } }),
+    });
+    showError("");
+    editor.setSignals(result.signals);
+    renderOutputs(result.outputs);
+  } catch (err) {
+    showError(String(err.message || err));
   }
 }
 
@@ -97,87 +283,134 @@ function renderWaveform(waveform) {
   box.appendChild(table);
 }
 
-function renderResult(result) {
-  $("#circuit-name").textContent =
-    `${result.circuit_name} — t=${result.time}`;
-  renderInputs(result.inputs);
-  renderOutputs(result.outputs);
-  renderWaveform(result.waveform);
-}
+// -- inspector --------------------------------------------------------------------
 
-async function loadCircuit(circuit) {
-  try {
-    const data = await api("/api/circuit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(circuit),
-    });
-    showError("");
-    $("#circuit-name").textContent = data.name;
-    renderInputs([]);
-    renderOutputs([]);
-    renderWaveform({ signals: [], samples: [] });
-    // Prime the input list from the loaded circuit.
-    const inputs = data.components
-      .filter((c) => c.type === "input")
-      .map((c) => ({ id: c.id, label: c.label ?? c.id, value: Boolean(c.value) }));
-    renderInputs(inputs);
-  } catch (err) {
-    showError(String(err.message || err));
+function showInspector(selection) {
+  const box = $("#inspector");
+  if (!selection || !circuit) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = "";
+
+  if (selection.kind === "component") {
+    const comp = circuit.components.find((c) => c.id === selection.id);
+    if (!comp) {
+      box.hidden = true;
+      return;
+    }
+    const title = document.createElement("div");
+    title.className = "inspector-title";
+    title.textContent = comp.type;
+    box.appendChild(title);
+
+    const labelRow = document.createElement("label");
+    labelRow.className = "inspector-row";
+    const labelText = document.createElement("span");
+    labelText.textContent = "Label";
+    const labelInput = document.createElement("input");
+    labelInput.type = "text";
+    labelInput.value = comp.label || comp.id;
+    labelInput.onchange = () => {
+      comp.label = labelInput.value;
+      persist();
+    };
+    labelRow.append(labelText, labelInput);
+    box.appendChild(labelRow);
+
+    if (comp.type === "input" || comp.type === "constant") {
+      const row = document.createElement("label");
+      row.className = "inspector-row";
+      const span = document.createElement("span");
+      span.textContent = "Value";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(comp.value);
+      checkbox.onchange = () => {
+        comp.value = checkbox.checked;
+        persist();
+      };
+      row.append(span, checkbox);
+      box.appendChild(row);
+    }
+
+    if (comp.type === "clock") {
+      const row = document.createElement("label");
+      row.className = "inspector-row";
+      const span = document.createElement("span");
+      span.textContent = "Period";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "2";
+      input.value = comp.period ?? 4;
+      input.onchange = () => {
+        comp.period = Math.max(2, Number(input.value) || 2);
+        persist();
+      };
+      row.append(span, input);
+      box.appendChild(row);
+    }
+
+    const del = document.createElement("button");
+    del.className = "inspector-delete";
+    del.textContent = "Delete";
+    del.onclick = () => editor.deleteSelected();
+    box.appendChild(del);
+  } else if (selection.kind === "wire") {
+    const wire = circuit.wires[selection.index];
+    const title = document.createElement("div");
+    title.className = "inspector-title";
+    title.textContent = wire
+      ? `${wire.from[0]}.${wire.from[1]} → ${wire.to[0]}.${wire.to[1]}`
+      : "wire";
+    box.appendChild(title);
+    const del = document.createElement("button");
+    del.className = "inspector-delete";
+    del.textContent = "Delete";
+    del.onclick = () => editor.deleteSelected();
+    box.appendChild(del);
   }
 }
 
-async function loadExample(name) {
-  try {
-    const circuit = await api(`/api/examples/${encodeURIComponent(name)}`);
-    await loadCircuit(circuit);
-  } catch (err) {
-    showError(String(err.message || err));
-  }
-}
+// -- init --------------------------------------------------------------------------
 
-async function simulate(steps) {
-  try {
-    const result = await api("/api/simulate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ steps }),
-    });
-    showError("");
-    renderResult(result);
-  } catch (err) {
-    showError(String(err.message || err));
-  }
-}
-
-async function toggleInput(inputId, value) {
-  try {
-    const result = await api("/api/simulate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ steps: 0, inputs: { [inputId]: value } }),
-    });
-    showError("");
-    renderOutputs(result.outputs);
-  } catch (err) {
-    showError(String(err.message || err));
-  }
-}
-
-async function reset() {
-  try {
-    const result = await api("/api/reset", { method: "POST" });
-    showError("");
-    renderResult(result);
-  } catch (err) {
-    showError(String(err.message || err));
+function buildPalette() {
+  const palette = $("#palette");
+  for (const group of PALETTE) {
+    const section = document.createElement("div");
+    section.className = "palette-group";
+    const heading = document.createElement("span");
+    heading.className = "palette-heading";
+    heading.textContent = group.group;
+    section.appendChild(heading);
+    const buttons = document.createElement("div");
+    buttons.className = "palette-buttons";
+    for (const [type, label] of group.items) {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.title = `Place ${label}`;
+      button.onclick = () => editor.setPlacing(type);
+      buttons.appendChild(button);
+    }
+    section.appendChild(buttons);
+    palette.appendChild(section);
   }
 }
 
 async function init() {
+  editor = new Editor($("#canvas"), {
+    onStateChange: persist,
+    onSelect: showInspector,
+  });
+  window.editor = editor; // for debugging and browser tests
+  buildPalette();
   $("#run").onclick = () => simulate(Number($("#steps").value) || 0);
   $("#step").onclick = () => simulate(1);
-  $("#reset").onclick = reset;
+  $("#reset").onclick = resetSim;
+  $("#new").onclick = newCircuit;
+  window.addEventListener("resize", () => editor.resize());
+
   try {
     const examples = await api("/api/examples");
     const ul = $("#examples");

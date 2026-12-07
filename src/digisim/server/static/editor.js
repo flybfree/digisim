@@ -1,0 +1,649 @@
+// editor.js — canvas schematic editor for digisim.
+//
+// Holds the circuit JSON (the same shape the API speaks), renders it, and
+// handles placement, moving, wiring, selection, pan/zoom. Structural edits
+// are reported through the onStateChange callback so the app can persist
+// them to the server; the editor never talks to the network itself.
+
+const GRID = 20; // world px per grid cell
+const PIN_HIT = 9; // screen px pin hit radius
+const WIRE_HIT = 6; // screen px wire hit tolerance
+
+export const PINS = {
+  input: { in: [], out: ["out"] },
+  output: { in: ["in"], out: ["out"] },
+  constant: { in: [], out: ["out"] },
+  clock: { in: [], out: ["out"] },
+  and: { in: ["a", "b"], out: ["out"] },
+  or: { in: ["a", "b"], out: ["out"] },
+  not: { in: ["a"], out: ["out"] },
+  xor: { in: ["a", "b"], out: ["out"] },
+  xnor: { in: ["a", "b"], out: ["out"] },
+  nand: { in: ["a", "b"], out: ["out"] },
+  nor: { in: ["a", "b"], out: ["out"] },
+  buff: { in: ["a"], out: ["out"] },
+  d_ff: { in: ["C", "D"], out: ["Q"] },
+  t_ff: { in: ["C", "T"], out: ["Q"] },
+  jk_ff: { in: ["C", "J", "K"], out: ["Q"] },
+  sr_ff: { in: ["C", "S", "R"], out: ["Q"] },
+};
+
+const COLORS = {
+  bg: "#14161a",
+  grid: "#23272e",
+  body: "#1d2127",
+  border: "#39404b",
+  selected: "#42a5f5",
+  text: "#d7dbe0",
+  dim: "#8a919c",
+  high: "#4caf50",
+  low: "#566070",
+  wireOff: "#4a515c",
+  wireOn: "#4caf50",
+};
+
+function compSize(type) {
+  // [width, height] in grid cells
+  if (type === "not" || type === "buff") return [2.5, 2];
+  if (type === "jk_ff" || type === "sr_ff") return [3, 3.2];
+  if (["d_ff", "t_ff"].includes(type)) return [3, 2.6];
+  if (["input", "output", "constant", "clock"].includes(type)) return [3, 1.6];
+  return [3, 2.6]; // two-input gates
+}
+
+function bezierPoint(p0, p1, t) {
+  const dx = Math.max(40, Math.abs(p1.x - p0.x) / 2);
+  const c0 = { x: p0.x + dx, y: p0.y };
+  const c1 = { x: p1.x - dx, y: p1.y };
+  const mt = 1 - t;
+  return {
+    x:
+      mt * mt * mt * p0.x +
+      3 * mt * mt * t * c0.x +
+      3 * mt * t * t * c1.x +
+      t * t * t * p1.x,
+    y:
+      mt * mt * mt * p0.y +
+      3 * mt * mt * t * c0.y +
+      3 * mt * t * t * c1.y +
+      t * t * t * p1.y,
+  };
+}
+
+export class Editor {
+  constructor(canvas, { onStateChange, onSelect } = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.onStateChange = onStateChange || (() => {});
+    this.onSelect = onSelect || (() => {});
+    this.circuit = { name: "", components: [], wires: [] };
+    this.signals = {}; // "comp.pin" -> bool
+    this.camera = { x: -40, y: -40, zoom: 1 };
+    this.placingType = null;
+    this.selected = null; // {kind: "component", id} | {kind: "wire", index}
+    this.drag = null;
+    this.mouse = { x: 0, y: 0 };
+    this._bind();
+    this.resize();
+  }
+
+  // -- public API ---------------------------------------------------------
+
+  setCircuit(circuit) {
+    const prev = this.selected;
+    this.circuit = circuit;
+    if (
+      prev &&
+      prev.kind === "component" &&
+      !circuit.components.some((c) => c.id === prev.id)
+    ) {
+      this.selected = null;
+    }
+    this.render();
+  }
+
+  setSignals(signals) {
+    this.signals = signals || {};
+    this.render();
+  }
+
+  setPlacing(type) {
+    this.placingType = type;
+    this.canvas.style.cursor = type ? "crosshair" : "default";
+    this.render();
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = this.canvas.getBoundingClientRect();
+    this.canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    this.dpr = dpr;
+    this.render();
+  }
+
+  fitToContent() {
+    const comps = this.circuit.components;
+    if (!comps.length) return;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const c of comps) {
+      const [w, h] = compSize(c.type);
+      minX = Math.min(minX, (c.x ?? 0) * GRID);
+      minY = Math.min(minY, (c.y ?? 0) * GRID);
+      maxX = Math.max(maxX, ((c.x ?? 0) + w) * GRID);
+      maxY = Math.max(maxY, ((c.y ?? 0) + h) * GRID);
+    }
+    const pad = 60;
+    const bw = maxX - minX + pad * 2;
+    const bh = maxY - minY + pad * 2;
+    const cw = this.canvas.clientWidth || 800;
+    const ch = this.canvas.clientHeight || 600;
+    const zoom = Math.min(2, Math.max(0.25, Math.min(cw / bw, ch / bh)));
+    this.camera.zoom = zoom;
+    this.camera.x = minX - pad - (cw / zoom - bw) / 2;
+    this.camera.y = minY - pad - (ch / zoom - bh) / 2;
+    this.render();
+  }
+
+  deleteSelected() {
+    if (!this.selected) return;
+    if (this.selected.kind === "component") {
+      const id = this.selected.id;
+      this.circuit.components = this.circuit.components.filter(
+        (c) => c.id !== id
+      );
+      this.circuit.wires = this.circuit.wires.filter(
+        (w) => w.from[0] !== id && w.to[0] !== id
+      );
+    } else if (this.selected.kind === "wire") {
+      this.circuit.wires.splice(this.selected.index, 1);
+    }
+    this.selected = null;
+    this.onSelect(null);
+    this.onStateChange();
+    this.render();
+  }
+
+  // -- coordinate helpers ---------------------------------------------------
+
+  toScreen(p) {
+    return {
+      x: (p.x - this.camera.x) * this.camera.zoom,
+      y: (p.y - this.camera.y) * this.camera.zoom,
+    };
+  }
+
+  toWorld(sx, sy) {
+    return {
+      x: sx / this.camera.zoom + this.camera.x,
+      y: sy / this.camera.zoom + this.camera.y,
+    };
+  }
+
+  compRect(comp) {
+    const [w, h] = compSize(comp.type);
+    return {
+      x: (comp.x ?? 0) * GRID,
+      y: (comp.y ?? 0) * GRID,
+      w: w * GRID,
+      h: h * GRID,
+    };
+  }
+
+  pinWorldPos(comp, kind, pinName) {
+    const pins = PINS[comp.type] || { in: [], out: [] };
+    const names = kind === "in" ? pins.in : pins.out;
+    const index = names.indexOf(pinName);
+    if (index < 0) return null;
+    const r = this.compRect(comp);
+    const x = kind === "in" ? r.x : r.x + r.w;
+    const y = r.y + (r.h * (index + 1)) / (names.length + 1);
+    return { x, y };
+  }
+
+  signalFor(compId, pin) {
+    const key = `${compId}.${pin}`;
+    return key in this.signals ? this.signals[key] : null;
+  }
+
+  // -- hit testing ----------------------------------------------------------
+
+  _allPins() {
+    const pins = [];
+    for (const comp of this.circuit.components) {
+      const defs = PINS[comp.type];
+      if (!defs) continue;
+      for (const pin of defs.in) {
+        pins.push({ kind: "in", comp, pin, pos: this.pinWorldPos(comp, "in", pin) });
+      }
+      for (const pin of defs.out) {
+        pins.push({
+          kind: "out",
+          comp,
+          pin,
+          pos: this.pinWorldPos(comp, "out", pin),
+        });
+      }
+    }
+    return pins;
+  }
+
+  _pinAt(wp) {
+    const threshold = PIN_HIT / this.camera.zoom;
+    let best = null;
+    let bestDist = threshold;
+    for (const p of this._allPins()) {
+      const d = Math.hypot(p.pos.x - wp.x, p.pos.y - wp.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  _compAt(wp) {
+    for (let i = this.circuit.components.length - 1; i >= 0; i--) {
+      const r = this.compRect(this.circuit.components[i]);
+      if (wp.x >= r.x && wp.x <= r.x + r.w && wp.y >= r.y && wp.y <= r.y + r.h) {
+        return this.circuit.components[i];
+      }
+    }
+    return null;
+  }
+
+  _wireAt(wp) {
+    for (let i = this.circuit.wires.length - 1; i >= 0; i--) {
+      const w = this.circuit.wires[i];
+      const p0 = this._wireEndpoint(w, "from");
+      const p1 = this._wireEndpoint(w, "to");
+      if (!p0 || !p1) continue;
+      for (let s = 0; s <= 24; s++) {
+        const pt = bezierPoint(p0, p1, s / 24);
+        if (Math.hypot(pt.x - wp.x, pt.y - wp.y) < WIRE_HIT / this.camera.zoom) {
+          return i;
+        }
+      }
+    }
+    return null;
+  }
+
+  _wireEndpoint(w, end) {
+    const [compId, pin] = w[end];
+    const comp = this.circuit.components.find((c) => c.id === compId);
+    if (!comp) return null;
+    const kind = end === "from" ? "out" : "in";
+    return this.pinWorldPos(comp, kind, pin);
+  }
+
+  _nextId(type) {
+    let n = 1;
+    const ids = new Set(this.circuit.components.map((c) => c.id));
+    while (ids.has(`${type}${n}`)) n += 1;
+    return `${type}${n}`;
+  }
+
+  // -- interaction ----------------------------------------------------------
+
+  _bind() {
+    const canvas = this.canvas;
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("mousedown", (e) => this._onMouseDown(e));
+    window.addEventListener("mousemove", (e) => this._onMouseMove(e));
+    window.addEventListener("mouseup", (e) => this._onMouseUp(e));
+    canvas.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
+    window.addEventListener("keydown", (e) => this._onKeyDown(e));
+  }
+
+  _screenPos(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  _onMouseDown(e) {
+    const sp = this._screenPos(e);
+    const wp = this.toWorld(sp.x, sp.y);
+    if (e.button === 2) {
+      // Right click: cancel placement / deselect.
+      if (this.placingType) this.setPlacing(null);
+      else {
+        this.selected = null;
+        this.onSelect(null);
+        this.render();
+      }
+      return;
+    }
+    if (e.button !== 0) return;
+
+    if (this.placingType) {
+      const [w, h] = compSize(this.placingType);
+      const comp = {
+        id: this._nextId(this.placingType),
+        type: this.placingType,
+        x: Math.round(wp.x / GRID - w / 2),
+        y: Math.round(wp.y / GRID - h / 2),
+      };
+      if (this.placingType === "input" || this.placingType === "constant") {
+        comp.value = false;
+      }
+      if (this.placingType === "clock") comp.period = 4;
+      this.circuit.components.push(comp);
+      this.setPlacing(null);
+      this.selected = { kind: "component", id: comp.id };
+      this.onSelect(this.selected);
+      this.onStateChange();
+      this.render();
+      return;
+    }
+
+    const pin = this._pinAt(wp);
+    if (pin) {
+      this.drag = { mode: "wire", from: pin };
+      return;
+    }
+
+    const comp = this._compAt(wp);
+    if (comp) {
+      this.selected = { kind: "component", id: comp.id };
+      this.onSelect(this.selected);
+      this.drag = {
+        mode: "move",
+        comp,
+        offsetX: wp.x - (comp.x ?? 0) * GRID,
+        offsetY: wp.y - (comp.y ?? 0) * GRID,
+        moved: false,
+      };
+      this.render();
+      return;
+    }
+
+    const wireIndex = this._wireAt(wp);
+    if (wireIndex !== null) {
+      this.selected = { kind: "wire", index: wireIndex };
+      this.onSelect(this.selected);
+      this.render();
+      return;
+    }
+
+    this.drag = {
+      mode: "pan",
+      startScreen: sp,
+      startCamera: { ...this.camera },
+    };
+  }
+
+  _onMouseMove(e) {
+    const sp = this._screenPos(e);
+    this.mouse = sp;
+    if (!this.drag) {
+      this.render(); // cheap hover feedback (pins/ghost)
+      return;
+    }
+    const wp = this.toWorld(sp.x, sp.y);
+    if (this.drag.mode === "pan") {
+      this.camera.x =
+        this.drag.startCamera.x - (sp.x - this.drag.startScreen.x) / this.camera.zoom;
+      this.camera.y =
+        this.drag.startCamera.y - (sp.y - this.drag.startScreen.y) / this.camera.zoom;
+    } else if (this.drag.mode === "move") {
+      const nx = Math.round((wp.x - this.drag.offsetX) / GRID);
+      const ny = Math.round((wp.y - this.drag.offsetY) / GRID);
+      if (nx !== (this.drag.comp.x ?? 0) || ny !== (this.drag.comp.y ?? 0)) {
+        this.drag.comp.x = nx;
+        this.drag.comp.y = ny;
+        this.drag.moved = true;
+      }
+    }
+    this.render();
+  }
+
+  _onMouseUp(e) {
+    if (!this.drag) return;
+    const drag = this.drag;
+    this.drag = null;
+    if (drag.mode === "move" && drag.moved) {
+      this.onStateChange();
+    } else if (drag.mode === "wire") {
+      const sp = this._screenPos(e);
+      const wp = this.toWorld(sp.x, sp.y);
+      const target = this._pinAt(wp);
+      if (target && this._addWire(drag.from, target)) {
+        this.onStateChange();
+      }
+    }
+    this.render();
+  }
+
+  _addWire(fromPin, toPin) {
+    let a = fromPin;
+    let b = toPin;
+    if (a.kind === "in" && b.kind === "out") [a, b] = [b, a];
+    if (a.kind !== "out" || b.kind !== "in") return false; // need out -> in
+    if (a.comp.id === b.comp.id) return false;
+    const dup = this.circuit.wires.some(
+      (w) => w.to[0] === b.comp.id && w.to[1] === b.pin
+    );
+    if (dup) return false;
+    this.circuit.wires.push({
+      from: [a.comp.id, a.pin],
+      to: [b.comp.id, b.pin],
+    });
+    return true;
+  }
+
+  _onWheel(e) {
+    e.preventDefault();
+    const sp = this._screenPos(e);
+    const before = this.toWorld(sp.x, sp.y);
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    this.camera.zoom = Math.min(3, Math.max(0.2, this.camera.zoom * factor));
+    const after = this.toWorld(sp.x, sp.y);
+    this.camera.x += before.x - after.x;
+    this.camera.y += before.y - after.y;
+    this.render();
+  }
+
+  _onKeyDown(e) {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      this.deleteSelected();
+    } else if (e.key === "Escape") {
+      if (this.placingType) this.setPlacing(null);
+      this.selected = null;
+      this.onSelect(null);
+      this.render();
+    }
+  }
+
+  // -- rendering -------------------------------------------------------------
+
+  render() {
+    const ctx = this.ctx;
+    const dpr = this.dpr || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = this.canvas.width / dpr;
+    const h = this.canvas.height / dpr;
+    ctx.fillStyle = COLORS.bg;
+    ctx.fillRect(0, 0, w, h);
+    this._drawGrid(w, h);
+    this.circuit.wires.forEach((wire, i) => this._drawWire(wire, i));
+    if (this.drag && this.drag.mode === "wire") this._drawWirePreview();
+    for (const comp of this.circuit.components) this._drawComponent(comp);
+    if (this.placingType) this._drawGhost();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  _drawGrid(w, h) {
+    const ctx = this.ctx;
+    const step = GRID * this.camera.zoom;
+    if (step < 8) return;
+    ctx.fillStyle = COLORS.grid;
+    const ox = (-this.camera.x * this.camera.zoom) % step;
+    const oy = (-this.camera.y * this.camera.zoom) % step;
+    for (let x = ox; x < w; x += step) {
+      for (let y = oy; y < h; y += step) {
+        ctx.fillRect(x - 1, y - 1, 2, 2);
+      }
+    }
+  }
+
+  _drawWire(wire, index) {
+    const ctx = this.ctx;
+    const p0 = this._wireEndpoint(wire, "from");
+    const p1 = this._wireEndpoint(wire, "to");
+    if (!p0 || !p1) return;
+    const s0 = this.toScreen(p0);
+    const s1 = this.toScreen(p1);
+    const value = this.signalFor(wire.from[0], wire.from[1]);
+    const selected =
+      this.selected && this.selected.kind === "wire" && this.selected.index === index;
+    ctx.beginPath();
+    const dx = Math.max(
+      40 * this.camera.zoom,
+      Math.abs(s1.x - s0.x) / 2
+    );
+    ctx.moveTo(s0.x, s0.y);
+    ctx.bezierCurveTo(s0.x + dx, s0.y, s1.x - dx, s1.y, s1.x, s1.y);
+    ctx.lineWidth = selected ? 3 : 2;
+    ctx.strokeStyle = selected
+      ? COLORS.selected
+      : value === true
+        ? COLORS.wireOn
+        : COLORS.wireOff;
+    ctx.stroke();
+  }
+
+  _drawWirePreview() {
+    const ctx = this.ctx;
+    const s0 = this.toScreen(this.drag.from.pos);
+    const s1 = this.mouse;
+    ctx.beginPath();
+    ctx.moveTo(s0.x, s0.y);
+    ctx.lineTo(s1.x, s1.y);
+    ctx.setLineDash([6, 4]);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.selected;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  _drawComponent(comp) {
+    const ctx = this.ctx;
+    const r = this.compRect(comp);
+    const s = this.toScreen({ x: r.x, y: r.y });
+    const sw = r.w * this.camera.zoom;
+    const sh = r.h * this.camera.zoom;
+    const selected =
+      this.selected &&
+      this.selected.kind === "component" &&
+      this.selected.id === comp.id;
+
+    // Body
+    ctx.beginPath();
+    ctx.roundRect(s.x, s.y, sw, sh, 6);
+    ctx.fillStyle = COLORS.body;
+    ctx.fill();
+    ctx.lineWidth = selected ? 2 : 1;
+    ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
+    ctx.stroke();
+
+    // Label
+    if (this.camera.zoom > 0.45) {
+      ctx.fillStyle = COLORS.text;
+      ctx.font = `${Math.max(10, 12 * this.camera.zoom)}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const label = comp.label || comp.type;
+      let offsetY = 0;
+      if (["input", "output", "constant"].includes(comp.type)) {
+        const value =
+          comp.type === "input" || comp.type === "constant"
+            ? Boolean(comp.value)
+            : this.signalFor(comp.id, "in") === true;
+        ctx.fillText(
+          `${label} = ${value ? 1 : 0}`,
+          s.x + sw / 2,
+          s.y + sh / 2
+        );
+        offsetY = 0;
+      } else if (comp.type === "clock") {
+        ctx.fillText(label, s.x + sw / 2, s.y + sh * 0.3);
+        this._drawClockIcon(s.x, s.y + sh * 0.45, sw, sh * 0.4);
+      } else {
+        ctx.fillText(label, s.x + sw / 2, s.y + sh / 2 + offsetY);
+      }
+    }
+
+    // Pins
+    this._drawPins(comp, s, sw, sh);
+  }
+
+  _drawClockIcon(x, y, w, h) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    ctx.strokeStyle = COLORS.dim;
+    ctx.lineWidth = 1.5;
+    const midY = y + h / 2;
+    ctx.moveTo(x + w * 0.25, midY + h * 0.3);
+    ctx.lineTo(x + w * 0.25, midY - h * 0.3);
+    ctx.lineTo(x + w * 0.5, midY - h * 0.3);
+    ctx.lineTo(x + w * 0.5, midY + h * 0.3);
+    ctx.lineTo(x + w * 0.75, midY + h * 0.3);
+    ctx.lineTo(x + w * 0.75, midY - h * 0.3);
+    ctx.stroke();
+  }
+
+  _drawPins(comp, s, sw, sh) {
+    const ctx = this.ctx;
+    const defs = PINS[comp.type];
+    if (!defs) return;
+    const zoom = this.camera.zoom;
+    const r = PIN_HIT * 0.75;
+    const drawPin = (kind, pin, index, count) => {
+      const pos = this.pinWorldPos(comp, kind, pin);
+      const sp = this.toScreen(pos);
+      const value = this.signalFor(comp.id, pin);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, Math.max(3, r * zoom), 0, Math.PI * 2);
+      ctx.fillStyle =
+        value === true ? COLORS.high : value === false ? COLORS.low : COLORS.bg;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = COLORS.border;
+      ctx.stroke();
+      if (zoom > 0.55 && (kind === "in" || defs.out.length > 1 || comp.type.endsWith("_ff"))) {
+        ctx.fillStyle = COLORS.dim;
+        ctx.font = `${Math.max(8, 9 * zoom)}px system-ui, sans-serif`;
+        ctx.textBaseline = "middle";
+        if (kind === "in") {
+          ctx.textAlign = "left";
+          ctx.fillText(pin, sp.x + 6 * zoom, sp.y);
+        } else {
+          ctx.textAlign = "right";
+          ctx.fillText(pin, sp.x - 6 * zoom, sp.y);
+        }
+      }
+    };
+    defs.in.forEach((pin, i) => drawPin("in", pin, i, defs.in.length));
+    defs.out.forEach((pin, i) => drawPin("out", pin, i, defs.out.length));
+  }
+
+  _drawGhost() {
+    const ctx = this.ctx;
+    const wp = this.toWorld(this.mouse.x, this.mouse.y);
+    const [w, h] = compSize(this.placingType);
+    const x = Math.round(wp.x / GRID - w / 2) * GRID;
+    const y = Math.round(wp.y / GRID - h / 2) * GRID;
+    const s = this.toScreen({ x, y });
+    ctx.beginPath();
+    ctx.roundRect(s.x, s.y, w * GRID * this.camera.zoom, h * GRID * this.camera.zoom, 6);
+    ctx.fillStyle = "rgba(66, 165, 245, 0.15)";
+    ctx.fill();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = COLORS.selected;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}

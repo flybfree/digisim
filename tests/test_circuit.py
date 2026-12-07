@@ -67,3 +67,15 @@ def test_duplicate_component_ids():
                 ]
             }
         )
+
+
+def test_positions_round_trip():
+    circuit = Circuit.from_json(
+        {"components": [{"id": "g", "type": "and", "x": 3, "y": 4}]}
+    )
+    assert circuit.component("g").x == 3.0
+    data = circuit.to_json()
+    assert data["components"][0]["x"] == 3.0
+    again = Circuit.from_json(data)
+    assert again.component("g").x == 3.0
+    assert again.component("g").y == 4.0

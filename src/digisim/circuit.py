@@ -40,10 +40,16 @@ def build_component(spec: dict) -> Component:
         raise CircuitError(f"component {type_name!r} needs a non-empty string id")
     label = spec.get("label")
     if type_name in ("input", "constant"):
-        return cls(comp_id, label, value=bool(spec.get("value", False)))
-    if type_name == "clock":
-        return cls(comp_id, label, period=int(spec.get("period", 2)))
-    return cls(comp_id, label)
+        comp: Component = cls(comp_id, label, value=bool(spec.get("value", False)))
+    elif type_name == "clock":
+        comp = cls(comp_id, label, period=int(spec.get("period", 2)))
+    else:
+        comp = cls(comp_id, label)
+    if spec.get("x") is not None:
+        comp.x = float(spec["x"])
+    if spec.get("y") is not None:
+        comp.y = float(spec["y"])
+    return comp
 
 
 class Circuit:
