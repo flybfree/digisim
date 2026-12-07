@@ -1,0 +1,19 @@
+{
+  "name": "SR Latch (cross-coupled NANDs, active low)",
+  "components": [
+    { "id": "s_bar", "type": "input", "label": "S_bar", "value": true },
+    { "id": "r_bar", "type": "input", "label": "R_bar", "value": true },
+    { "id": "nand_q", "type": "nand", "label": "NAND1" },
+    { "id": "nand_qb", "type": "nand", "label": "NAND2" },
+    { "id": "q", "type": "output", "label": "Q" },
+    { "id": "qb", "type": "output", "label": "Q_bar" }
+  ],
+  "wires": [
+    { "from": ["s_bar", "out"], "to": ["nand_q", "a"] },
+    { "from": ["nand_qb", "out"], "to": ["nand_q", "b"] },
+    { "from": ["r_bar", "out"], "to": ["nand_qb", "a"] },
+    { "from": ["nand_q", "out"], "to": ["nand_qb", "b"] },
+    { "from": ["nand_q", "out"], "to": ["q", "in"] },
+    { "from": ["nand_qb", "out"], "to": ["qb", "in"] }
+  ]
+}

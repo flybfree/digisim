@@ -1,0 +1,32 @@
+{
+  "name": "4-bit Register",
+  "components": [
+    { "id": "clk", "type": "clock", "label": "CLK", "period": 4 },
+    { "id": "d0", "type": "input", "label": "D0" },
+    { "id": "d1", "type": "input", "label": "D1" },
+    { "id": "d2", "type": "input", "label": "D2" },
+    { "id": "d3", "type": "input", "label": "D3" },
+    { "id": "ff0", "type": "d_ff", "label": "FF0" },
+    { "id": "ff1", "type": "d_ff", "label": "FF1" },
+    { "id": "ff2", "type": "d_ff", "label": "FF2" },
+    { "id": "ff3", "type": "d_ff", "label": "FF3" },
+    { "id": "q0", "type": "output", "label": "Q0" },
+    { "id": "q1", "type": "output", "label": "Q1" },
+    { "id": "q2", "type": "output", "label": "Q2" },
+    { "id": "q3", "type": "output", "label": "Q3" }
+  ],
+  "wires": [
+    { "from": ["clk", "out"], "to": ["ff0", "C"] },
+    { "from": ["clk", "out"], "to": ["ff1", "C"] },
+    { "from": ["clk", "out"], "to": ["ff2", "C"] },
+    { "from": ["clk", "out"], "to": ["ff3", "C"] },
+    { "from": ["d0", "out"], "to": ["ff0", "D"] },
+    { "from": ["d1", "out"], "to": ["ff1", "D"] },
+    { "from": ["d2", "out"], "to": ["ff2", "D"] },
+    { "from": ["d3", "out"], "to": ["ff3", "D"] },
+    { "from": ["ff0", "Q"], "to": ["q0", "in"] },
+    { "from": ["ff1", "Q"], "to": ["q1", "in"] },
+    { "from": ["ff2", "Q"], "to": ["q2", "in"] },
+    { "from": ["ff3", "Q"], "to": ["q3", "in"] }
+  ]
+}

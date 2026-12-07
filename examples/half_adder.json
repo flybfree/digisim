@@ -1,0 +1,19 @@
+{
+  "name": "Half Adder",
+  "components": [
+    { "id": "a", "type": "input", "label": "A" },
+    { "id": "b", "type": "input", "label": "B" },
+    { "id": "xor1", "type": "xor", "label": "XOR" },
+    { "id": "and1", "type": "and", "label": "AND" },
+    { "id": "sum", "type": "output", "label": "Sum" },
+    { "id": "carry", "type": "output", "label": "Carry" }
+  ],
+  "wires": [
+    { "from": ["a", "out"], "to": ["xor1", "a"] },
+    { "from": ["b", "out"], "to": ["xor1", "b"] },
+    { "from": ["a", "out"], "to": ["and1", "a"] },
+    { "from": ["b", "out"], "to": ["and1", "b"] },
+    { "from": ["xor1", "out"], "to": ["sum", "in"] },
+    { "from": ["and1", "out"], "to": ["carry", "in"] }
+  ]
+}

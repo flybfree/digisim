@@ -1,0 +1,21 @@
+{
+  "name": "2-bit Ripple (Asynchronous) Up Counter",
+  "components": [
+    { "id": "clk", "type": "clock", "label": "CLK", "period": 4 },
+    { "id": "one", "type": "constant", "label": "1", "value": true },
+    { "id": "t0", "type": "t_ff", "label": "FF0" },
+    { "id": "t1", "type": "t_ff", "label": "FF1" },
+    { "id": "inv", "type": "not", "label": "INV" },
+    { "id": "q0", "type": "output", "label": "Q0" },
+    { "id": "q1", "type": "output", "label": "Q1" }
+  ],
+  "wires": [
+    { "from": ["clk", "out"], "to": ["t0", "C"] },
+    { "from": ["one", "out"], "to": ["t0", "T"] },
+    { "from": ["t0", "Q"], "to": ["inv", "a"] },
+    { "from": ["inv", "out"], "to": ["t1", "C"] },
+    { "from": ["one", "out"], "to": ["t1", "T"] },
+    { "from": ["t0", "Q"], "to": ["q0", "in"] },
+    { "from": ["t1", "Q"], "to": ["q1", "in"] }
+  ]
+}
