@@ -1,0 +1,43 @@
+{
+  "name": "Full Adder",
+  "components": [
+    { "id": "a", "type": "input", "label": "A" },
+    { "id": "b", "type": "input", "label": "B" },
+    { "id": "cin", "type": "input", "label": "Cin" },
+    { "id": "ha1", "type": "sub", "def": "half_adder", "label": "HA1" },
+    { "id": "ha2", "type": "sub", "def": "half_adder", "label": "HA2" },
+    { "id": "or1", "type": "or" },
+    { "id": "S", "type": "output", "label": "S" },
+    { "id": "Cout", "type": "output", "label": "Cout" }
+  ],
+  "wires": [
+    { "from": ["a", "out"], "to": ["ha1", "a"] },
+    { "from": ["b", "out"], "to": ["ha1", "b"] },
+    { "from": ["ha1", "sum"], "to": ["ha2", "a"] },
+    { "from": ["cin", "out"], "to": ["ha2", "b"] },
+    { "from": ["ha1", "cout"], "to": ["or1", "a"] },
+    { "from": ["ha2", "cout"], "to": ["or1", "b"] },
+    { "from": ["ha2", "sum"], "to": ["S", "in"] },
+    { "from": ["or1", "out"], "to": ["Cout", "in"] }
+  ],
+  "subcircuits": {
+    "half_adder": {
+      "components": [
+        { "id": "a", "type": "input" },
+        { "id": "b", "type": "input" },
+        { "id": "x1", "type": "xor" },
+        { "id": "n1", "type": "and" },
+        { "id": "sum", "type": "output" },
+        { "id": "cout", "type": "output" }
+      ],
+      "wires": [
+        { "from": ["a", "out"], "to": ["x1", "a"] },
+        { "from": ["b", "out"], "to": ["x1", "b"] },
+        { "from": ["a", "out"], "to": ["n1", "a"] },
+        { "from": ["b", "out"], "to": ["n1", "b"] },
+        { "from": ["x1", "out"], "to": ["sum", "in"] },
+        { "from": ["n1", "out"], "to": ["cout", "in"] }
+      ]
+    }
+  }
+}

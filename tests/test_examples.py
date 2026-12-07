@@ -93,3 +93,14 @@ def test_adder_example():
     snapshot = circuit.signal_snapshot()
     assert snapshot["sum.out"] == 0  # 16 overflows 4 bits
     assert snapshot["cout.out"] is True
+
+def test_full_adder_example():
+    circuit = Circuit.from_file(EXAMPLES / "full_adder.json")
+    sim = Simulation(circuit)
+    circuit.set_input("a", 1)
+    circuit.set_input("b", 1)
+    circuit.set_input("cin", 0)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["S.out"] is False
+    assert snap["Cout.out"] is True

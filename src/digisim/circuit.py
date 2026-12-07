@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from digisim.core import (
 from digisim.core import Clock as ClockComponent
 from digisim.buses import BUS_TYPES
 from digisim.gates import GATE_TYPES
+from digisim.hierarchy import flatten_json, has_hierarchy
 from digisim.sequential import FLIP_FLOP_TYPES
 
 COMPONENT_TYPES: dict[str, type[Component]] = {
@@ -73,17 +75,24 @@ def build_component(spec: dict) -> Component:
 
 
 class Circuit:
-    """A list of components plus the wires connecting them."""
+    """A list of components plus the wires connecting them.
+
+    Always flat (no ``sub`` components): :meth:`from_json` expands
+    subcircuit instances via :func:`digisim.hierarchy.flatten_json` and
+    keeps the original payload as :attr:`source` for round-tripping.
+    """
 
     def __init__(
         self,
         components: list[Component],
         wires: list[Wire],
         name: str = "circuit",
+        source: dict | None = None,
     ) -> None:
         self.name = name
         self.components = list(components)
         self.wires = list(wires)
+        self.source = source
         self._by_id = {c.id: c for c in self.components}
         # Reverse index: (source comp, source pin) -> target comp ids.
         self.dependents: dict[tuple[str, str], list[str]] = {}
@@ -194,6 +203,8 @@ class Circuit:
     # -- serialization -----------------------------------------------------
 
     def to_json(self) -> dict:
+        if self.source is not None:
+            return copy.deepcopy(self.source)
         return {
             "name": self.name,
             "components": [c.to_json() for c in self.components],
@@ -204,9 +215,16 @@ class Circuit:
     def from_json(cls, data: dict) -> Circuit:
         if not isinstance(data, dict):
             raise CircuitError("circuit JSON must be an object")
-        components = [build_component(spec) for spec in data.get("components", [])]
-        wires = [Wire.from_json(spec) for spec in data.get("wires", [])]
-        return cls(components, wires, name=data.get("name", "circuit"))
+        hierarchical = has_hierarchy(data)
+        flat = flatten_json(data) if hierarchical else data
+        components = [build_component(spec) for spec in flat.get("components", [])]
+        wires = [Wire.from_json(spec) for spec in flat.get("wires", [])]
+        return cls(
+            components,
+            wires,
+            name=flat.get("name", "circuit"),
+            source=copy.deepcopy(data) if hierarchical else None,
+        )
 
     @classmethod
     def from_file(cls, path: str | Path) -> Circuit:

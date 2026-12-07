@@ -86,6 +86,26 @@ button:hover { border-color: var(--accent); }
   padding: 0.5rem 0.75rem;
 }
 
+#def-bar {
+  margin: 0.5rem 1.25rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+}
+#def-bar[hidden] { display: none; }
+#def-bar .hint { color: var(--dim); font-size: 0.75rem; }
+#def-bar button.danger { color: var(--error); border-color: var(--error); }
+
+button:disabled { opacity: 0.45; cursor: default; }
+button:disabled:hover { border-color: var(--border); }
+
+.palette-subs button { border-style: dashed; border-color: var(--accent); }
+
 main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
 
 #canvas-wrap {

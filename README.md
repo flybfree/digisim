@@ -33,6 +33,7 @@ Then open http://127.0.0.1:8000.
 | Wire pins | Drag from any pin to a pin on another component |
 | Move / select | Drag a component; click to select |
 | Delete | Select, then press `Delete` (or the inspector's Delete) |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`), or the toolbar buttons |
 | Pan / zoom canvas | Drag empty space / mouse wheel |
 | Cancel placement | Right click or `Esc` |
 | Simulate | **Run** (N steps), **Step** (1 step), **Reset** |
@@ -40,7 +41,7 @@ Then open http://127.0.0.1:8000.
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
 Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
-4-bit adder.
+4-bit adder, full adder (built from half-adder subcircuits).
 
 ## API
 
@@ -71,7 +72,8 @@ Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
 
 Component types: `input`, `output`, `constant`, `clock`, `and`, `or`, `not`,
 `xor`, `xnor`, `nand`, `nor`, `buff`, `d_ff`, `t_ff`, `jk_ff`, `sr_ff`, plus
-bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`.
+bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`
+and hierarchy type `sub` (with a `def` field, see below).
 Flip-flops sample on a rising edge of their `C` pin; edges cascade within a
 step, so ripple (asynchronous) counters work. Combinational loops raise an
 oscillation error instead of hanging.
@@ -104,6 +106,49 @@ inspector exposes **Width**/**Bits**. In waveforms, bus lanes plot the value
 with hex labels. Truth tables enumerate 1-bit inputs and hold bus inputs at
 their current value; bus outputs render as `15 (0xf)`.
 
+### Subcircuits (hierarchy)
+
+A circuit JSON may define reusable blocks under `"subcircuits"`. A definition
+is an ordinary circuit whose boundary is formed by `input`/`output`
+components — their ids become the instance's pin names. Instances use type
+`"sub"` with a `"def"` field:
+
+```jsonc
+{
+  "components": [
+    { "id": "a", "type": "input", "label": "A" },
+    { "id": "ha1", "type": "sub", "def": "half_adder", "label": "HA1" },
+    { "id": "S", "type": "output", "label": "S" }
+  ],
+  "wires": [
+    { "from": ["a", "out"], "to": ["ha1", "a"] },
+    { "from": ["ha1", "sum"], "to": ["S", "in"] }
+  ],
+  "subcircuits": {
+    "half_adder": { "components": [ /* ... */ ], "wires": [ /* ... */ ] }
+  }
+}
+```
+
+The server **flattens** instances before simulating (`src/digisim/hierarchy.py`):
+internal components get instance-prefixed ids (`ha1/x1`), driven input ports
+are wired straight to the external driver, and output ports stay observable
+as `ha1/sum` in the outputs panel, signal overlays, waveforms and truth
+tables. Definitions may nest; cycles are rejected with a clear error.
+
+In the editor: **New subcircuit** creates a definition and drops you into it
+(add `Input`/`Output` components to define ports); its name then appears in
+the dashed **Sub** palette to place instances. Double-click an instance (or
+use the inspector's **Edit subcircuit**) to edit the definition — every
+instance updates. `Done` validates and applies; **Delete subcircuit** removes
+the definition and all instances.
+
+### Undo / redo
+
+Every structural edit is recorded: placement, wiring, deletion, moves and
+inspector changes. `Ctrl+Z` / `Ctrl+Shift+Z` (also `Ctrl+Y`) or the toolbar
+buttons undo and redo, inside subcircuit editing too.
+
 ## Roadmap
 
 - [x] Milestone 1: engine, CLI, examples, tests
@@ -111,6 +156,7 @@ their current value; bus outputs render as `15 (0xf)`.
 - [x] Milestone 3: canvas schematic editor
 - [x] Milestone 4: waveform viewer, truth table, import/export
 - [x] Buses: multi-bit nets, merge/split, bus gates, adder, mux
+- [x] Hierarchy: subcircuits with instance flattening
+- [x] Undo/redo
 
-Deferred: sub-circuit hierarchy, propagation delays, Verilog import,
-undo/redo, browser-side JS tests.
+Deferred: propagation delays, Verilog import, browser-side JS tests.

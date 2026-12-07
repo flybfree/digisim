@@ -34,8 +34,19 @@ const BUS_BIT_PIN_NAMES = (comp) => {
   return Array.from({ length: bits }, (_, i) => `b${bits - 1 - i}`);
 };
 
-// Pin layout for a component spec, including parameterized bus types.
-export function pinsFor(comp) {
+// Pin layout for a component spec, including parameterized bus types and
+// sub instances (ports come from the definition, when provided).
+export function pinsFor(comp, defs) {
+  if (comp.type === "sub") {
+    const def = defs?.[comp.def];
+    const inP = [];
+    const outP = [];
+    for (const c of def?.components || []) {
+      if (c.type === "input") inP.push(c.id);
+      else if (c.type === "output") outP.push(c.id);
+    }
+    return { in: inP, out: outP };
+  }
   switch (comp.type) {
     case "merge":
       return { in: BUS_BIT_PIN_NAMES(comp), out: ["out"] };
@@ -57,7 +68,16 @@ export function pinsFor(comp) {
 }
 
 // Set of pin names that carry multi-bit values.
-export function busPinsFor(comp) {
+export function busPinsFor(comp, defs) {
+  if (comp.type === "sub") {
+    const set = new Set();
+    for (const c of defs?.[comp.def]?.components || []) {
+      if ((c.type === "input" || c.type === "output") && (c.width ?? 1) > 1) {
+        set.add(c.id);
+      }
+    }
+    return set;
+  }
   switch (comp.type) {
     case "merge":
       return new Set(["out"]);
@@ -83,12 +103,16 @@ export function busPinsFor(comp) {
   }
 }
 
-export function pinWidthFor(comp, pin) {
+export function pinWidthFor(comp, pin, defs) {
+  if (comp.type === "sub") {
+    const inner = (defs?.[comp.def]?.components || []).find((c) => c.id === pin);
+    return inner?.width ?? 1;
+  }
   if (comp.type === "input" || comp.type === "constant" || comp.type === "output") {
-    return busPinsFor(comp).has(pin) ? comp.width ?? 1 : 1;
+    return busPinsFor(comp, defs).has(pin) ? comp.width ?? 1 : 1;
   }
   if (["merge", "split", "not_n", "and_n", "or_n", "xor_n", "adder", "mux"].includes(comp.type)) {
-    return busPinsFor(comp).has(pin) ? comp.bits ?? 4 : 1;
+    return busPinsFor(comp, defs).has(pin) ? comp.bits ?? 4 : 1;
   }
   return 1;
 }
@@ -141,21 +165,77 @@ function bezierPoint(p0, p1, t) {
 }
 
 export class Editor {
-  constructor(canvas, { onStateChange, onSelect, onWidthMismatch } = {}) {
+  constructor(canvas, { onStateChange, onSelect, onWidthMismatch, onEditDef, onHistoryChange } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.onStateChange = onStateChange || (() => {});
     this.onSelect = onSelect || (() => {});
     this.onWidthMismatch = onWidthMismatch || null;
+    this.onEditDef = onEditDef || null;
+    this.onHistoryChange = onHistoryChange || null;
     this.circuit = { name: "", components: [], wires: [] };
     this.signals = {}; // "comp.pin" -> bool
     this.camera = { x: -40, y: -40, zoom: 1 };
     this.placingType = null;
+    this.placingDef = null; // set when placing a sub instance
     this.selected = null; // {kind: "component", id} | {kind: "wire", index}
     this.drag = null;
     this.mouse = { x: 0, y: 0 };
+    this._undo = [];
+    this._redo = [];
+    this._preMove = null;
     this._bind();
     this.resize();
+  }
+
+  // -- undo / redo ----------------------------------------------------------
+
+  _cloneState() {
+    return structuredClone(this.circuit);
+  }
+
+  // Record the current (pre-mutation) state; call immediately before edits.
+  snapshot() {
+    this._pushSnapshot(this._cloneState());
+  }
+
+  _pushSnapshot(state) {
+    this._undo.push(state);
+    if (this._undo.length > 200) this._undo.shift();
+    this._redo = [];
+    this._historyChanged();
+  }
+
+  resetHistory() {
+    this._undo = [];
+    this._redo = [];
+    this._historyChanged();
+  }
+
+  _historyChanged() {
+    this.onHistoryChange?.(this._undo.length > 0, this._redo.length > 0);
+  }
+
+  undo() {
+    if (!this._undo.length) return;
+    this._redo.push(this._cloneState());
+    this.circuit = this._undo.pop();
+    this.selected = null;
+    this.onSelect(null);
+    this.onStateChange();
+    this.render();
+    this._historyChanged();
+  }
+
+  redo() {
+    if (!this._redo.length) return;
+    this._undo.push(this._cloneState());
+    this.circuit = this._redo.pop();
+    this.selected = null;
+    this.onSelect(null);
+    this.onStateChange();
+    this.render();
+    this._historyChanged();
   }
 
   // -- public API ---------------------------------------------------------
@@ -178,8 +258,9 @@ export class Editor {
     this.render();
   }
 
-  setPlacing(type) {
+  setPlacing(type, def = null) {
     this.placingType = type;
+    this.placingDef = type === "sub" ? def : null;
     this.canvas.style.cursor = type ? "crosshair" : "default";
     this.render();
   }
@@ -198,7 +279,7 @@ export class Editor {
     if (!comps.length) return;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const c of comps) {
-      const [w, h] = compSize(c.type);
+      const [w, h] = this._size(c);
       minX = Math.min(minX, (c.x ?? 0) * GRID);
       minY = Math.min(minY, (c.y ?? 0) * GRID);
       maxX = Math.max(maxX, ((c.x ?? 0) + w) * GRID);
@@ -218,6 +299,7 @@ export class Editor {
 
   deleteSelected() {
     if (!this.selected) return;
+    this.snapshot();
     if (this.selected.kind === "component") {
       const id = this.selected.id;
       this.circuit.components = this.circuit.components.filter(
@@ -251,8 +333,18 @@ export class Editor {
     };
   }
 
+  // Box size in grid cells; sub instances scale with their port count.
+  _size(comp) {
+    if (comp.type === "sub") {
+      const pins = pinsFor(comp, this.circuit.subcircuits);
+      const rows = Math.max(pins.in.length, pins.out.length, 1);
+      return [3.8, Math.max(2.4, rows * 0.95 + 0.9)];
+    }
+    return compSize(comp.type);
+  }
+
   compRect(comp) {
-    const [w, h] = compSize(comp.type);
+    const [w, h] = this._size(comp);
     return {
       x: (comp.x ?? 0) * GRID,
       y: (comp.y ?? 0) * GRID,
@@ -262,7 +354,7 @@ export class Editor {
   }
 
   pinWorldPos(comp, kind, pinName) {
-    const pins = pinsFor(comp);
+    const pins = pinsFor(comp, this.circuit.subcircuits);
     const names = kind === "in" ? pins.in : pins.out;
     const index = names.indexOf(pinName);
     if (index < 0) return null;
@@ -281,12 +373,13 @@ export class Editor {
 
   _allPins() {
     const pins = [];
+    const defs = this.circuit.subcircuits;
     for (const comp of this.circuit.components) {
-      const defs = pinsFor(comp);
-      for (const pin of defs.in) {
+      const defsForComp = pinsFor(comp, defs);
+      for (const pin of defsForComp.in) {
         pins.push({ kind: "in", comp, pin, pos: this.pinWorldPos(comp, "in", pin) });
       }
-      for (const pin of defs.out) {
+      for (const pin of defsForComp.out) {
         pins.push({
           kind: "out",
           comp,
@@ -362,7 +455,17 @@ export class Editor {
     window.addEventListener("mousemove", (e) => this._onMouseMove(e));
     window.addEventListener("mouseup", (e) => this._onMouseUp(e));
     canvas.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
+    canvas.addEventListener("dblclick", (e) => this._onDblClick(e));
     window.addEventListener("keydown", (e) => this._onKeyDown(e));
+  }
+
+  _onDblClick(e) {
+    const sp = this._screenPos(e);
+    const wp = this.toWorld(sp.x, sp.y);
+    const comp = this._compAt(wp);
+    if (comp && comp.type === "sub" && comp.def && this.onEditDef) {
+      this.onEditDef(comp.def);
+    }
   }
 
   _screenPos(e) {
@@ -386,13 +489,16 @@ export class Editor {
     if (e.button !== 0) return;
 
     if (this.placingType) {
-      const [w, h] = compSize(this.placingType);
+      const placingComp = { type: this.placingType, def: this.placingDef };
+      const [w, h] = this._size(placingComp);
+      const idBase = this.placingType === "sub" ? this.placingDef : this.placingType;
       const comp = {
-        id: this._nextId(this.placingType),
+        id: this._nextId(idBase),
         type: this.placingType,
         x: Math.round(wp.x / GRID - w / 2),
         y: Math.round(wp.y / GRID - h / 2),
       };
+      if (this.placingType === "sub") comp.def = this.placingDef;
       if (this.placingType === "input" || this.placingType === "constant") {
         comp.value = 0;
       }
@@ -404,6 +510,7 @@ export class Editor {
       ) {
         comp.bits = 4;
       }
+      this.snapshot();
       this.circuit.components.push(comp);
       this.setPlacing(null);
       this.selected = { kind: "component", id: comp.id };
@@ -423,6 +530,7 @@ export class Editor {
     if (comp) {
       this.selected = { kind: "component", id: comp.id };
       this.onSelect(this.selected);
+      this._preMove = this._cloneState();
       this.drag = {
         mode: "move",
         comp,
@@ -479,6 +587,8 @@ export class Editor {
     const drag = this.drag;
     this.drag = null;
     if (drag.mode === "move" && drag.moved) {
+      if (this._preMove) this._pushSnapshot(this._preMove);
+      this._preMove = null;
       this.onStateChange();
     } else if (drag.mode === "wire") {
       const sp = this._screenPos(e);
@@ -497,8 +607,9 @@ export class Editor {
     if (a.kind === "in" && b.kind === "out") [a, b] = [b, a];
     if (a.kind !== "out" || b.kind !== "in") return false; // need out -> in
     if (a.comp.id === b.comp.id) return false;
-    const widthA = pinWidthFor(a.comp, a.pin);
-    const widthB = pinWidthFor(b.comp, b.pin);
+    const defs = this.circuit.subcircuits;
+    const widthA = pinWidthFor(a.comp, a.pin, defs);
+    const widthB = pinWidthFor(b.comp, b.pin, defs);
     if (widthA !== widthB) {
       this.onWidthMismatch?.(a, b, widthA, widthB);
       return false;
@@ -507,6 +618,7 @@ export class Editor {
       (w) => w.to[0] === b.comp.id && w.to[1] === b.pin
     );
     if (dup) return false;
+    this.snapshot();
     this.circuit.wires.push({
       from: [a.comp.id, a.pin],
       to: [b.comp.id, b.pin],
@@ -529,7 +641,14 @@ export class Editor {
   _onKeyDown(e) {
     const tag = (e.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select") return;
-    if (e.key === "Delete" || e.key === "Backspace") {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) this.redo();
+      else this.undo();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      this.redo();
+    } else if (e.key === "Delete" || e.key === "Backspace") {
       e.preventDefault();
       this.deleteSelected();
     } else if (e.key === "Escape") {
@@ -581,7 +700,7 @@ export class Editor {
     const s1 = this.toScreen(p1);
     const value = this.signalFor(wire.from[0], wire.from[1]);
     const srcComp = this.circuit.components.find((c) => c.id === wire.from[0]);
-    const isBus = srcComp ? busPinsFor(srcComp).has(wire.from[1]) : false;
+    const isBus = srcComp ? busPinsFor(srcComp, this.circuit.subcircuits).has(wire.from[1]) : false;
     const selected =
       this.selected && this.selected.kind === "wire" && this.selected.index === index;
     ctx.beginPath();
@@ -632,7 +751,7 @@ export class Editor {
     // Body
     ctx.beginPath();
     ctx.roundRect(s.x, s.y, sw, sh, 6);
-    ctx.fillStyle = COLORS.body;
+    ctx.fillStyle = comp.type === "sub" ? "#222a36" : COLORS.body;
     ctx.fill();
     ctx.lineWidth = selected ? 2 : 1;
     ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
@@ -645,7 +764,15 @@ export class Editor {
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const label = comp.label || comp.type;
-      if (["input", "output", "constant"].includes(comp.type)) {
+      if (comp.type === "sub") {
+        ctx.fillText(comp.label || comp.def, s.x + sw / 2, s.y + sh / 2);
+        if (comp.label && this.camera.zoom > 0.6) {
+          ctx.fillStyle = COLORS.dim;
+          ctx.font = `${Math.max(8, 9 * this.camera.zoom)}px system-ui, sans-serif`;
+          ctx.textAlign = "left";
+          ctx.fillText(`[${comp.def}]`, s.x + 4, s.y + 9 * this.camera.zoom);
+        }
+      } else if (["input", "output", "constant"].includes(comp.type)) {
         const width = comp.width ?? 1;
         let display;
         if (comp.type === "output") {
@@ -701,6 +828,11 @@ export class Editor {
   // Value at a pin for display: output pins come from the signal snapshot;
   // input pins fall back to the value on the wire driving them.
   pinDisplayValue(comp, kind, pin) {
+    if (comp.type === "sub") {
+      // Flattened boundary components keep the id "<instance>/<port>".
+      const key = `${comp.id}/${pin}.out`;
+      if (key in this.signals) return this.signals[key];
+    }
     const direct = this.signalFor(comp.id, pin);
     if (direct !== null && direct !== undefined) return direct;
     if (kind === "in") {
@@ -714,8 +846,8 @@ export class Editor {
 
   _drawPins(comp, s, sw, sh) {
     const ctx = this.ctx;
-    const defs = pinsFor(comp);
-    const busPins = busPinsFor(comp);
+    const defs = pinsFor(comp, this.circuit.subcircuits);
+    const busPins = busPinsFor(comp, this.circuit.subcircuits);
     const zoom = this.camera.zoom;
     const r = PIN_HIT * 0.75;
     const drawPin = (kind, pin, index, count) => {
@@ -772,7 +904,7 @@ export class Editor {
     const pos = this.pinWorldPos(comp, kind, pin);
     const sp = this.toScreen(pos);
     const value = this.pinDisplayValue(comp, kind, pin);
-    const isBus = busPinsFor(comp).has(pin);
+    const isBus = busPinsFor(comp, this.circuit.subcircuits).has(pin);
     const radius = Math.max(3, PIN_HIT * 0.75 * 0.75 * this.camera.zoom);
     ctx.lineWidth = 1;
     ctx.strokeStyle = isBus ? COLORS.busOn : COLORS.border;
@@ -794,7 +926,7 @@ export class Editor {
   _drawGhost() {
     const ctx = this.ctx;
     const wp = this.toWorld(this.mouse.x, this.mouse.y);
-    const [w, h] = compSize(this.placingType);
+    const [w, h] = this._size({ type: this.placingType, def: this.placingDef });
     const x = Math.round(wp.x / GRID - w / 2) * GRID;
     const y = Math.round(wp.y / GRID - h / 2) * GRID;
     const s = this.toScreen({ x, y });

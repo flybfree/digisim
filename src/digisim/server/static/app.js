@@ -55,6 +55,7 @@ let circuit = null; // live circuit JSON (source of truth for editing)
 let lastValid = null; // snapshot used to revert failed edits
 let editor = null;
 let waveView = null;
+let defStack = []; // subcircuit names currently open for editing
 
 // -- API --------------------------------------------------------------------
 
@@ -80,6 +81,16 @@ function showError(message) {
 // -- persistence ------------------------------------------------------------
 
 async function persist() {
+  if (defStack.length) {
+    // Editing a subcircuit definition on the canvas. Re-attach (undo/redo
+    // may have replaced the editor's circuit object); validate on "Done".
+    circuit.subcircuits = circuit.subcircuits || {};
+    circuit.subcircuits[defStack[defStack.length - 1]] = editor.circuit;
+    showError("");
+    editor.render();
+    return;
+  }
+  circuit = editor.circuit;
   lastValid = structuredClone(circuit);
   try {
     const data = await api("/api/circuit", {
@@ -91,6 +102,7 @@ async function persist() {
     editor.setCircuit(circuit);
     showError("");
     if (editor.selected) showInspector(editor.selected);
+    renderSubPalette();
     await refresh();
   } catch (err) {
     circuit = lastValid;
@@ -184,8 +196,12 @@ function autoLayout(circuit) {
 async function loadCircuitData(data) {
   autoLayout(data);
   circuit = data;
+  defStack = [];
+  editor.resetHistory();
   editor.setCircuit(circuit);
   editor.fitToContent();
+  updateDefBar();
+  renderSubPalette();
   await persist();
   renderWaveform({ signals: [], samples: [] });
 }
@@ -201,6 +217,138 @@ async function loadExample(name) {
 
 async function newCircuit() {
   await loadCircuitData({ name: "Untitled", components: [], wires: [] });
+}
+
+// -- subcircuits (hierarchy) ---------------------------------------------------
+
+function updateDefBar() {
+  const bar = $("#def-bar");
+  if (!bar) return;
+  if (defStack.length) {
+    bar.hidden = false;
+    $("#def-name").textContent = defStack[defStack.length - 1];
+  } else {
+    bar.hidden = true;
+  }
+}
+
+function renderSubPalette() {
+  let section = document.querySelector("#palette .palette-subs");
+  const names = Object.keys(circuit?.subcircuits || {});
+  if (!names.length) {
+    if (section) section.remove();
+    return;
+  }
+  if (!section) {
+    section = document.createElement("div");
+    section.className = "palette-group palette-subs";
+    const heading = document.createElement("span");
+    heading.className = "palette-heading";
+    heading.textContent = "Sub";
+    section.appendChild(heading);
+    const buttons = document.createElement("div");
+    buttons.className = "palette-buttons";
+    section.appendChild(buttons);
+    $("#palette").appendChild(section);
+  }
+  const buttons = section.querySelector(".palette-buttons");
+  buttons.innerHTML = "";
+  for (const name of names) {
+    const button = document.createElement("button");
+    button.textContent = name;
+    button.title = `Place ${name} (double-click an instance to edit its definition)`;
+    button.onclick = () => editor.setPlacing("sub", name);
+    buttons.appendChild(button);
+  }
+}
+
+function enterDefEdit(name) {
+  if (!circuit?.subcircuits?.[name]) {
+    showError(`subcircuit "${name}" not found`);
+    return;
+  }
+  if (editor.placingType) editor.setPlacing(null);
+  defStack.push(name);
+  editor.resetHistory();
+  autoLayout(circuit.subcircuits[name]);
+  editor.setCircuit(circuit.subcircuits[name]);
+  editor.setSignals({});
+  editor.selected = null;
+  showInspector(null);
+  editor.fitToContent();
+  updateDefBar();
+  showError("");
+}
+
+async function exitDefEdit() {
+  defStack.pop();
+  const target = defStack.length
+    ? circuit.subcircuits[defStack[defStack.length - 1]]
+    : circuit;
+  editor.setCircuit(target);
+  editor.resetHistory();
+  updateDefBar();
+  if (!defStack.length) {
+    await persist(); // validates the whole circuit; reverts on error
+    await refresh();
+  }
+}
+
+async function deleteSubcircuit() {
+  const name = defStack[defStack.length - 1];
+  if (!window.confirm(`Delete subcircuit "${name}" and all of its instances?`)) {
+    return;
+  }
+  defStack.pop();
+  delete circuit.subcircuits[name];
+  const strip = (scope) => {
+    const gone = new Set(
+      (scope.components || [])
+        .filter((x) => x.type === "sub" && x.def === name)
+        .map((x) => x.id)
+    );
+    scope.components = (scope.components || []).filter(
+      (x) => !(x.type === "sub" && x.def === name)
+    );
+    scope.wires = (scope.wires || []).filter(
+      (w) => !gone.has(w.from[0]) && !gone.has(w.to[0])
+    );
+  };
+  strip(circuit);
+  for (const def of Object.values(circuit.subcircuits || {})) strip(def);
+  const target = defStack.length
+    ? circuit.subcircuits[defStack[defStack.length - 1]]
+    : circuit;
+  editor.setCircuit(target);
+  editor.resetHistory();
+  updateDefBar();
+  renderSubPalette();
+  if (!defStack.length) {
+    await persist();
+    await refresh();
+  }
+}
+
+async function newSubcircuit() {
+  if (!circuit) {
+    showError("no circuit loaded");
+    return;
+  }
+  let name = window.prompt("Subcircuit name:", "half_adder");
+  if (!name) return;
+  name = name.trim();
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    showError("name must be letters, digits or _, starting with a letter");
+    return;
+  }
+  circuit.subcircuits = circuit.subcircuits || {};
+  if (circuit.subcircuits[name]) {
+    showError(`subcircuit "${name}" already exists`);
+    return;
+  }
+  circuit.subcircuits[name] = { components: [], wires: [] };
+  enterDefEdit(name);
+  renderSubPalette();
 }
 
 // -- panels ---------------------------------------------------------------------
@@ -400,6 +548,7 @@ function showInspector(selection) {
     labelInput.type = "text";
     labelInput.value = comp.label || comp.id;
     labelInput.onchange = () => {
+      editor.snapshot();
       comp.label = labelInput.value;
       persist();
     };
@@ -417,6 +566,7 @@ function showInspector(selection) {
       widthInput.max = "32";
       widthInput.value = comp.width ?? 1;
       widthInput.onchange = () => {
+        editor.snapshot();
         comp.width = Math.min(32, Math.max(1, Number(widthInput.value) || 1));
         persist();
       };
@@ -434,6 +584,7 @@ function showInspector(selection) {
       input.min = "0";
       input.value = comp.value ?? 0;
       input.onchange = () => {
+        editor.snapshot();
         comp.value = Math.max(0, Number(input.value) || 0);
         persist();
       };
@@ -456,6 +607,7 @@ function showInspector(selection) {
       input.max = "32";
       input.value = comp.bits ?? 4;
       input.onchange = () => {
+        editor.snapshot();
         comp.bits = Math.min(32, Math.max(1, Number(input.value) || 4));
         persist();
       };
@@ -473,11 +625,27 @@ function showInspector(selection) {
       input.min = "2";
       input.value = comp.period ?? 4;
       input.onchange = () => {
+        editor.snapshot();
         comp.period = Math.max(2, Number(input.value) || 2);
         persist();
       };
       row.append(span, input);
       box.appendChild(row);
+    }
+
+    if (comp.type === "sub") {
+      const row = document.createElement("label");
+      row.className = "inspector-row";
+      const span = document.createElement("span");
+      span.textContent = "Subcircuit";
+      const text = document.createElement("span");
+      text.textContent = comp.def || "?";
+      row.append(span, text);
+      box.appendChild(row);
+      const edit = document.createElement("button");
+      edit.textContent = "Edit subcircuit";
+      edit.onclick = () => enterDefEdit(comp.def);
+      box.appendChild(edit);
     }
 
     const del = document.createElement("button");
@@ -534,14 +702,25 @@ async function init() {
       showError(
         `cannot connect ${a.comp.id}.${a.pin} (${wa}-bit) to ${b.comp.id}.${b.pin} (${wb}-bit): widths differ`
       ),
+    onEditDef: enterDefEdit,
+    onHistoryChange: (canUndo, canRedo) => {
+      $("#undo").disabled = !canUndo;
+      $("#redo").disabled = !canRedo;
+    },
   });
   window.editor = editor; // for debugging and browser tests
+  window.digisimDebug = () => ({ defStack: [...defStack] });
   waveView = new WaveformView($("#waveform"));
   buildPalette();
   $("#run").onclick = () => simulate(Number($("#steps").value) || 0);
   $("#step").onclick = () => simulate(1);
   $("#reset").onclick = resetSim;
   $("#new").onclick = newCircuit;
+  $("#undo").onclick = () => editor.undo();
+  $("#redo").onclick = () => editor.redo();
+  $("#new-sub").onclick = newSubcircuit;
+  $("#def-done").onclick = exitDefEdit;
+  $("#def-delete").onclick = deleteSubcircuit;
   $("#truth").onclick = showTruthTable;
   $("#export").onclick = exportCircuit;
   $("#import").onclick = () => $("#file-input").click();

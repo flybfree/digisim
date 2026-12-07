@@ -150,3 +150,52 @@ def test_width_mismatch_422():
         },
     )
     assert response.status_code == 422
+
+def test_hierarchical_load_simulate_and_round_trip():
+    circuit = json.loads((EXAMPLES / "full_adder.json").read_text())
+    response = client.post("/api/circuit", json=circuit)
+    assert response.status_code == 200
+    # The server echoes the original payload, subcircuits intact.
+    assert response.json()["subcircuits"]["half_adder"]
+
+    response = client.post(
+        "/api/simulate", json={"steps": 0, "inputs": {"a": 1, "b": 1, "cin": 1}}
+    )
+    assert response.status_code == 200
+    outputs = {o["label"]: o["value"] for o in response.json()["outputs"]}
+    assert outputs["S"] is True
+    assert outputs["Cout"] is True
+    signals = response.json()["signals"]
+    assert "ha1/x1.out" in signals  # sub internals are observable
+
+    # GET returns the hierarchical form the editor keeps editing.
+    got = client.get("/api/circuit").json()
+    assert got["subcircuits"]["half_adder"]
+    assert any(c["type"] == "sub" for c in got["components"])
+
+
+def test_hierarchical_unknown_def_422():
+    response = client.post(
+        "/api/circuit",
+        json={
+            "components": [{"id": "x", "type": "sub", "def": "missing"}],
+            "wires": [],
+        },
+    )
+    assert response.status_code == 422
+    assert "subcircuit not found" in response.json()["detail"]
+
+
+def test_hierarchical_truth_table():
+    circuit = json.loads((EXAMPLES / "full_adder.json").read_text())
+    client.post("/api/circuit", json=circuit)
+    response = client.post("/api/truth-table")
+    assert response.status_code == 200
+    data = response.json()
+    assert [i["id"] for i in data["inputs"]] == ["a", "b", "cin"]
+    # Kept sub boundary outputs are observable, so they appear as columns.
+    assert [o["label"] for o in data["outputs"]] == [
+        "Cout", "S", "ha1/cout", "ha1/sum", "ha2/cout", "ha2/sum",
+    ]
+    # For A=B=Cin=1: Cout=1 S=1; HA1(1,1) -> sum 0 cout 1; HA2(0,1) -> cout 0 sum 1.
+    assert data["rows"][-1] == [True, True, True, False, False, True]
