@@ -732,8 +732,9 @@ export class Editor {
       return;
     }
 
-    // An armed wire session (pin previously clicked): finish, retarget, or
-    // cancel — before anything else gets a chance to eat the click.
+    // An armed wire session (pin previously clicked) is modal: clicks
+    // finish, retarget, or cancel it; press-drag anywhere keeps drawing
+    // the lead — marquee/move never steal a wire in progress.
     if (this.wiring) {
       const target = this._pinAt(wp, { scale: 1.6 });
       if (target && this._wireCompatible(this.wiring.from, target)) {
@@ -742,12 +743,33 @@ export class Editor {
         this.render();
         return;
       }
-      if (target && target.kind === this.wiring.from.kind && target.pin === this.wiring.from.pin && target.comp.id === this.wiring.from.comp.id) {
+      if (
+        target &&
+        target.kind === this.wiring.from.kind &&
+        target.pin === this.wiring.from.pin &&
+        target.comp.id === this.wiring.from.comp.id
+      ) {
         this.wiring = null; // clicked the same pin again: un-arm
         this.render();
         return;
       }
-      this.wiring = null; // dismissed; the click now does its normal thing
+      if (target) {
+        // Clicked a different, incompatible pin: retarget the lead to it.
+        this.wiring = { from: target };
+        this.drag = { mode: "wire", from: target, startScreen: sp };
+        this.render();
+        return;
+      }
+      // Not a pin: the drag keeps drawing the lead from here. A plain
+      // click (no drag) on empty canvas dismisses the session instead.
+      this.drag = {
+        mode: "wire",
+        from: this.wiring.from,
+        startScreen: sp,
+        dismissOnClick: true,
+      };
+      this.render();
+      return;
     }
 
     const pin = this._pinAt(wp);
@@ -788,6 +810,16 @@ export class Editor {
     if (wireIndex !== null) {
       if (e.shiftKey) this._toggleSelection("w:" + wireIndex);
       else this._setSingle({ kind: "wire", index: wireIndex });
+      this.render();
+      return;
+    }
+
+    // Empty space but near a pin: grab that pin and start drawing a wire
+    // (marquee only starts where no pin is within reach).
+    const near = this._pinAt(wp, { scale: 2 });
+    if (near) {
+      this.wiring = { from: near };
+      this.drag = { mode: "wire", from: near, startScreen: sp };
       this.render();
       return;
     }
@@ -879,6 +911,9 @@ export class Editor {
           this.wiring = null;
           this.onStateChange();
         }
+      } else if (drag.dismissOnClick) {
+        // Plain click on empty canvas: dismiss the pending wire.
+        this.wiring = null;
       }
       // A plain click on a pin leaves this.wiring armed: the pin now
       // highlights and the next compatible pin click completes the wire.

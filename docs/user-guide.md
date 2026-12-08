@@ -30,8 +30,11 @@ the bottom.
    `Esc`, or right-click to cancel; click a *different* output to retarget
    the lead.
 
-Pins are forgiving grab targets (~14 px radius), and a pin-to-pin drag that
-misses its target leaves the lead armed, so you can finish with a click.
+Pins are forgiving grab targets (~14 px radius): pressing in empty space
+just off a pin grabs the nearest one, and while the lead is armed you can
+press-drag from anywhere on the canvas — the marquee never hijacks a wire
+in progress. A drag that misses its target leaves the lead armed, so you
+can finish with a click.
 
 Signal state is drawn live: wires and pins turn **green** when high, **blue**
 ( thicker ) for nonzero buses; squares mark multi-bit pins, circles 1-bit
