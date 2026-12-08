@@ -12,6 +12,7 @@
     <span id="circuit-name">no circuit loaded</span>
     <span class="spacer"></span>
     <button id="new">New circuit</button>
+    <button id="quit" title="Stop the digisim program" hidden>Quit</button>
   </header>
 
   <div id="toolbar">
@@ -92,9 +93,14 @@
     </div>
   </main>
 
-  <div id="bottom-resize" role="separator" aria-orientation="horizontal" tabindex="0"
-       title="Drag to resize the panel · double-click to reset">
-    <span class="grip" aria-hidden="true"></span>
+  <div id="bottom-bar">
+    <div id="bottom-resize" role="separator" aria-orientation="horizontal" tabindex="0"
+         title="Drag to resize the panel · double-click to reset">
+      <span class="grip" aria-hidden="true"></span>
+    </div>
+    <button id="panel-collapse" title="Hide panels (Alt+B)" aria-expanded="true" aria-controls="bottom">
+      &#x25BE; Hide panels
+    </button>
   </div>
 
   <div id="bottom">

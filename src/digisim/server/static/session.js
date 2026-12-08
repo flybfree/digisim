@@ -76,10 +76,11 @@ export function serializePanel(prefs) {
     v: PANEL_VERSION,
     height: clampPanelHeight(prefs?.height),
     expanded: !!prefs?.expanded,
+    collapsed: !!prefs?.collapsed,
   });
 }
 
-// Parse a stored string into { v, height, expanded }, or null for anything
+// Parse a stored string into { v, height, expanded, collapsed }, or null for anything
 // unusable (absent, corrupt, wrong version, junk fields) so the caller can
 // fall back to the shipped defaults rather than trusting the store.
 export function parsePanel(raw) {
@@ -93,7 +94,9 @@ export function parsePanel(raw) {
   if (!data || data.v !== PANEL_VERSION) return null;
   if (!Number.isFinite(data.height)) return null;
   if (typeof data.expanded !== "boolean") return null;
-  return { v: PANEL_VERSION, height: data.height, expanded: data.expanded };
+  // collapsed arrived later: a store without it means "showing", not junk.
+  const collapsed = data.collapsed === true;
+  return { v: PANEL_VERSION, height: data.height, expanded: data.expanded, collapsed };
 }
 
 // -- examples bar --------------------------------------------------------------

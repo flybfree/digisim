@@ -65,7 +65,7 @@ See the [CLI reference](api.md#cli) for all flags.
 uv run python -m digisim serve
 ```
 
-It prints the address it chose — a free port on 127.0.0.1 — and opens your
+It prints the address it chose — port 8737 on 127.0.0.1 if free — and opens your
 browser. Use `uv run uvicorn digisim.server.app:app --port 8000` when you want a
 fixed address, or `digisim serve --no-browser` where there is no browser. Then:
 

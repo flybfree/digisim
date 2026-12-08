@@ -43,6 +43,10 @@ const PALETTE = [
     ],
   },
   {
+    group: "Sinks",
+    items: [["output", "Output"]],
+  },
+  {
     group: "Gates",
     items: [
       ["and", "AND"],
@@ -792,6 +796,7 @@ async function showTruthTable() {
     showError("");
     renderTruth(data);
     showDataTab("truth");
+    if (panel.collapsed) setPanelCollapsed(false); // asked to see it, so show it
   } catch (err) {
     showError(String(err.message || err));
   }
@@ -1222,7 +1227,7 @@ function updateAlignBar() {
 // currently allows", so it stays sensible when the window itself is resized.
 // Limits, parsing and clamping live in session.js.
 
-const panel = { height: PANEL_DEFAULT_HEIGHT, expanded: false };
+const panel = { height: PANEL_DEFAULT_HEIGHT, expanded: false, collapsed: false };
 
 // The canvas needs a working minimum, and the panel can never take more than
 // what is left after the fixed chrome above it. Keep CANVAS_FLOOR in step with
@@ -1233,7 +1238,7 @@ const CANVAS_FLOOR = 180;
 function panelCeiling() {
   const vh = window.innerHeight || 800;
   let chrome = 0;
-  for (const sel of ["header", "#toolbar", "#bottom-resize"]) {
+  for (const sel of ["header", "#toolbar", "#bottom-bar"]) {
     const el = document.querySelector(sel);
     if (el) chrome += el.getBoundingClientRect().height;
   }
@@ -1257,8 +1262,17 @@ function applyPanel() {
     btn.innerHTML = on ? "&#x2921;" : "&#x2922;"; // squeeze / expand arrows
     btn.title = on ? "Restore panel (Alt+W)" : "Expand panel (Alt+W)";
   }
+  $("#bottom").hidden = panel.collapsed;
+  const collapse = $("#panel-collapse");
+  if (collapse) {
+    const hidden = panel.collapsed;
+    collapse.setAttribute("aria-expanded", String(!hidden));
+    collapse.textContent = hidden ? "▴ Show panels" : "▾ Hide panels";
+    collapse.title = hidden ? "Show panels (Alt+B)" : "Hide panels (Alt+B)";
+  }
   const handle = $("#bottom-resize");
   if (handle) {
+    handle.dataset.collapsed = String(panel.collapsed);
     const { min, max } = panelLimits(window.innerHeight || 800, panelCeiling());
     handle.setAttribute("aria-valuemin", String(min));
     handle.setAttribute("aria-valuemax", String(max));
@@ -1290,12 +1304,22 @@ function restorePanel() {
   if (stored) {
     panel.height = stored.height;
     panel.expanded = stored.expanded;
+    panel.collapsed = stored.collapsed;
   }
   applyPanel();
 }
 
 function setPanelExpanded(on) {
-  panel.expanded = !!on;
+  // Asking to expand a hidden panel means "show it, big", not a toggle of a
+  // state nobody can see.
+  panel.expanded = panel.collapsed || !!on;
+  panel.collapsed = false;
+  applyPanel();
+  savePanel();
+}
+
+function setPanelCollapsed(on) {
+  panel.collapsed = !!on;
   applyPanel();
   savePanel();
 }
@@ -1376,6 +1400,7 @@ function wirePanelResize() {
   });
 
   $("#panel-expand").onclick = () => setPanelExpanded(!panel.expanded);
+  $("#panel-collapse").onclick = () => setPanelCollapsed(!panel.collapsed);
 
   // All chrome shortcuts live in this one handler, so a key can never be
   // claimed twice and conflicts are visible in a single read.
@@ -1386,6 +1411,9 @@ function wirePanelResize() {
     if (e.altKey && !e.ctrlKey && !e.metaKey && key === "w") {
       e.preventDefault();
       setPanelExpanded(!panel.expanded);
+    } else if (e.altKey && !e.ctrlKey && !e.metaKey && key === "b") {
+      e.preventDefault();
+      setPanelCollapsed(!panel.collapsed);
     } else if (e.altKey && !e.ctrlKey && !e.metaKey && key === "e") {
       e.preventDefault();
       setExamplesCollapsed(!examplesBar.collapsed);
@@ -1530,6 +1558,35 @@ function wireWaveRows() {
   };
 }
 
+// -- quit ---------------------------------------------------------------------
+// Closing the tab leaves the program running, and the Windows binary has no
+// window of its own to close. The button only shows when the server can stop.
+
+async function wireQuit() {
+  try {
+    const info = await api("/api/info");
+    $("#quit").hidden = !info.can_quit;
+  } catch {
+    return; // no info, no button
+  }
+  $("#quit").onclick = quitApp;
+}
+
+async function quitApp() {
+  if (!window.confirm("Quit digisim?")) return;
+  saveSession();
+  try {
+    await api("/api/quit", { method: "POST", headers: { "X-Digisim": "quit" } });
+  } catch (err) {
+    showError(String(err.message || err));
+    return;
+  }
+  const done = document.createElement("p");
+  done.className = "stopped";
+  done.textContent = "digisim has stopped. You can close this tab.";
+  document.body.replaceChildren(done);
+}
+
 async function init() {
   editor = new Editor($("#canvas"), {
     onStateChange: persist,
@@ -1591,6 +1648,7 @@ async function init() {
   $("#step").onclick = () => simulate(1);
   $("#reset").onclick = resetSim;
   $("#new").onclick = newCircuit;
+  wireQuit();
   $("#undo").onclick = () => editor.undo();
   $("#redo").onclick = () => editor.redo();
   $("#new-sub").onclick = newSubcircuit;

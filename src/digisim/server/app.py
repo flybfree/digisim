@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import os
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -64,6 +64,9 @@ class State:
 
 state = State()
 app = FastAPI(title="digisim")
+# Set by ``digisim.serve`` to a callable that stops its server. It stays None
+# under a bare ``uvicorn``, whose lifetime belongs to whoever typed the command.
+app.state.quit = None
 
 
 class SimulateRequest(BaseModel):
@@ -191,8 +194,24 @@ def get_example(name: str) -> dict:
     return json.loads(path.read_text())
 
 
+def _may_quit(request: Request) -> bool:
+    """Only the launcher's server can be quit, and only from its own machine."""
+    local = request.client is not None and request.client.host in ("127.0.0.1", "::1")
+    return local and app.state.quit is not None
+
+
+@app.post("/api/quit")
+def quit_server(request: Request, x_digisim: str | None = Header(default=None)) -> dict:
+    # The custom header stops other web pages from posting here: a browser
+    # preflights it cross-origin, and this server grants no CORS.
+    if x_digisim != "quit" or not _may_quit(request):
+        raise HTTPException(403, "this server cannot be quit from here")
+    app.state.quit()
+    return {"quitting": True}
+
+
 @app.get("/api/info")
-def info() -> dict:
+def info(request: Request) -> dict:
     """What this server is actually serving, for diagnosing a packaged build.
 
     When a downloaded binary shows an empty page the interesting question is
@@ -205,6 +224,7 @@ def info() -> dict:
     return {
         "version": __version__,
         "frozen": is_frozen(),
+        "can_quit": _may_quit(request),
         "static_dir": str(static),
         "static_ok": (static / "index.html").is_file(),
         "examples_dir": str(directory) if directory else None,

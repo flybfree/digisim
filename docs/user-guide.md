@@ -96,6 +96,14 @@ pins. Unconnected inputs read low.
   pays off on big circuits — the ALU records 80 signals, and the waveform shows
   only as many lanes as fit; **Fit rows** squeezes them all in. See
   [Waveforms](#waveforms).
+- **Hide panels** (right end of that strip, or **Alt+B**): puts away both the
+  outputs and the waveform / truth table so the canvas gets the room. **Show
+  panels** brings them back at the same size, as does asking for the **Truth
+  table**. The input controls live in that panel too, so they hide with it. The
+  choice is remembered per browser.
+- **Quit** (top right): stops the digisim program. Closing the browser tab does
+  not, and the Windows binary has no window of its own to close. The autosaved
+  circuit comes back on the next launch. The button is absent under a bare `uvicorn`.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, 4-bit ripple adder (built from
   subcircuits), DMUX router, 4-bit ALU, 4-bit
@@ -328,6 +336,7 @@ instance wired to a port that no longer exists.
 | `Ctrl+Shift+Z`, `Ctrl+Y` | redo |
 | `Shift+F` | fit the whole circuit in the canvas |
 | `Alt+W` | expand / restore the bottom panel |
+| `Alt+B` | hide / show the bottom panels |
 | `Alt+E` | collapse / show the examples bar |
 | `Ctrl+wheel` over the waveform | zoom rows (plain wheel zooms time) |
 | double-click sub instance | edit its definition |

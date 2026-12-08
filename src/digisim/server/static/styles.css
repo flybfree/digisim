@@ -33,6 +33,7 @@ header {
 header h1 { margin: 0; font-size: 1.15rem; }
 #circuit-name { color: var(--dim); }
 .spacer { flex: 1; }
+.stopped { margin: auto; color: var(--dim); }
 
 #toolbar {
   display: flex;
@@ -275,11 +276,31 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
   flex: none;
 }
 
+#bottom[hidden] { display: none; }
+
+/* The strip between the canvas and the bottom panel: the drag handle across it,
+   and the show/hide button at its right end. */
+#bottom-bar {
+  position: relative;
+  flex: none;
+  margin: 0 1.25rem;
+}
+#panel-collapse {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  height: 20px;
+  font-size: 0.72rem;
+  line-height: 1;
+  padding: 0 0.5rem;
+  color: var(--dim);
+}
+/* Nothing to resize while the panel is hidden; the bar keeps its height. */
+#bottom-resize[data-collapsed="true"] { visibility: hidden; }
+
 /* Drag handle between the canvas and the bottom panel. */
 #bottom-resize {
-  flex: none;
-  height: 12px;
-  margin: 0 1.25rem;
+  height: 22px;
   display: flex;
   align-items: center;
   justify-content: center;

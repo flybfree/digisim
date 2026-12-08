@@ -22,7 +22,7 @@ Two modules exist so the same code runs in a checkout and in a packaged binary.
 **`paths.py`** answers "where are the bundled files" for both worlds — a
 PyInstaller `--onefile` run lives in a temporary `sys._MEIPASS` with no repository
 above it, so anything doing `__file__` arithmetic finds nothing and serves an
-empty page. **`serve.py`** is the launcher the executable runs: free port, banner,
+empty page. **`serve.py`** is the launcher the executable runs: usual port, banner,
 open the browser, and a message box when there is no console to print to.
 `python -m digisim serve` goes through it too, so the artifact is not a special
 case; `GET /api/info` reports what `paths.py` decided, which is how a broken

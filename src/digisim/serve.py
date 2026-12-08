@@ -2,7 +2,7 @@
 
 ``uv run uvicorn digisim.server.app:app`` is the right way to run digisim from a
 checkout, but a downloaded binary has no interpreter to hand to uvicorn and no
-terminal to type it into. This module is the other entry point: pick a free
+terminal to type it into. This module is the other entry point: pick a
 port, start the server in-process, open the user's browser, and print the URL so
 it still works over SSH or on a headless box.
 
@@ -23,12 +23,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import json
 import os
 import socket
 import sys
 import threading
 import time
 import traceback
+import urllib.request
 import webbrowser
 from typing import Callable
 
@@ -36,6 +38,9 @@ from digisim import __version__
 from digisim.paths import EXAMPLES_ENV, examples_dir, is_frozen
 
 DEFAULT_HOST = "127.0.0.1"
+#: The port to prefer, the same on every launch. The browser keys the autosaved
+#: circuit by address, so a new port each time would look like lost work.
+DEFAULT_PORT = 8737
 #: How long to wait for the server to start listening before giving up on the
 #: browser. Generous: a ``--onefile`` binary unpacks itself on first launch.
 READY_TIMEOUT = 15.0
@@ -102,6 +107,29 @@ def port_in_use(host: str, port: int) -> bool:
         return probe.connect_ex((host, port)) == 0
 
 
+def port_available(host: str, port: int) -> bool:
+    """True when ``port`` is neither being served nor refused by the OS."""
+    if port_in_use(host, port):
+        return False
+    try:
+        with _listening_socket(host, port):
+            return True
+    except OSError:  # reserved by the system (Windows does this to ranges)
+        return False
+
+
+def running_version(url: str) -> str | None:
+    """Version of the digisim launcher answering at ``url``, if one is."""
+    # No proxy: this is our own machine, whatever HTTP_PROXY says.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(f"{url}api/info", timeout=2.0) as response:
+            info = json.load(response)
+        return info["version"] if info["can_quit"] else None
+    except Exception:  # noqa: BLE001 - whatever holds the port is not digisim
+        return None
+
+
 def url_for(host: str, port: int) -> str:
     """The address to hand the user, bracketing IPv6 literals as required."""
     return f"http://{f'[{host}]' if ':' in host else host}:{port}/"
@@ -144,8 +172,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--port",
         type=int,
-        default=0,
-        help="port to serve on (default: ask the OS for a free one)",
+        default=None,
+        help=f"port to serve on (default: {DEFAULT_PORT} if free; 0 for any free port)",
     )
     parser.add_argument(
         "--no-browser",
@@ -185,7 +213,7 @@ def banner(url: str, *, examples_hint: str) -> str:
     return (
         f"digisim {__version__} — {url}\n"
         f"  examples: {examples_hint}\n"
-        "  press Ctrl+C to stop"
+        "  press Ctrl+C, or Quit in the app, to stop"
     )
 
 
@@ -205,10 +233,28 @@ def serve(
         # Read per request, so this also works for code imported earlier.
         os.environ[EXAMPLES_ENV] = str(args.examples)
 
-    host, port = args.host, args.port or free_port(args.host)
-    if args.port and port_in_use(host, port):
+    host, port = args.host, args.port
+    if port is None and host == DEFAULT_HOST:
+        port = DEFAULT_PORT
+        if not port_available(host, port):
+            url = url_for(host, port)
+            # Launched again while still running (the tab was closed without
+            # Quit): go back to that copy, which has the autosaved circuit.
+            # Not when flags ask for something that copy would not do.
+            if not (args.no_browser or args.examples) and running_version(url) == __version__:
+                _emit(url if args.print_url else f"digisim is already running — {url}")
+                _open_when_ready(url, host, port)
+                return 0
+            _emit(
+                f"digisim: port {port} is busy; using another, so the browser "
+                "will not restore your autosaved circuit",
+                err=True,
+            )
+            port = 0
+    elif port and port_in_use(host, port):
         _emit(f"digisim: port {port} is already in use on {host}; try --port 0", err=True)
         return 2
+    port = port or free_port(host)
 
     url = url_for(host, port)
     if args.print_url:
@@ -238,12 +284,17 @@ def serve(
     _ensure_streams()
     config = uvicorn.Config(app, host=host, port=port, log_level="info" if args.verbose else "warning")
     server = uvicorn.Server(config)
+    # What the UI's Quit button calls. The Windows binary has no window to
+    # close, so without it the process outlives the browser tab unseen.
+    app.state.quit = lambda: setattr(server, "should_exit", True)
     if on_ready is not None:
         on_ready(server)
     try:
         server.run()
     except KeyboardInterrupt:
         pass
+    finally:
+        app.state.quit = None
     return 0
 
 

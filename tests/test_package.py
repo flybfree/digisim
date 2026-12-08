@@ -323,7 +323,7 @@ def test_open_browser_gives_up_when_nothing_listens(monkeypatch):
 def test_parse_args_defaults():
     args = serve_module.parse_args([])
     assert args.host == "127.0.0.1"
-    assert args.port == 0  # 0 means "ask the OS"
+    assert args.port is None  # None means "the usual port, if it is free"
     assert args.no_browser is False
     assert args.examples is None
 
@@ -456,6 +456,75 @@ def test_serve_actually_serves_and_stops_cleanly():
     assert info["static_ok"] is True
     assert info["frozen"] is False
     assert server.should_exit is True  # the thread's server was the one we stopped
+
+
+def test_quit_request_stops_the_server():
+    """The UI's Quit button is the only way to close a windowed binary."""
+    servers: list[object] = []
+    thread = threading.Thread(
+        target=lambda: serve_module.serve(["--port", "0", "--no-browser"], on_ready=servers.append),
+        daemon=True,
+    )
+    thread.start()
+    try:
+        deadline = time.monotonic() + 20
+        while not servers and time.monotonic() < deadline:
+            time.sleep(0.05)
+        port = servers[0].config.port
+        assert serve_module.wait_for_port("127.0.0.1", port)
+        url = f"http://127.0.0.1:{port}/api/quit"
+
+        # Without the header, as another web page would send it: refused.
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(urllib.request.Request(url, method="POST"), timeout=5)
+        assert refused.value.code == 403
+
+        request = urllib.request.Request(url, method="POST", headers={"X-Digisim": "quit"})
+        with urllib.request.urlopen(request, timeout=5) as response:
+            assert response.status == 200
+        thread.join(timeout=15)
+        assert not thread.is_alive()
+    finally:
+        if servers:
+            servers[0].should_exit = True
+
+
+def _run_launcher(argv, monkeypatch):
+    """Run ``serve`` just far enough to see which port it settled on."""
+    import uvicorn
+
+    ports: list[int] = []
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self: ports.append(self.config.port))
+    monkeypatch.setattr(serve_module, "_open_when_ready", lambda *args: None)
+    assert serve_module.serve(argv) == 0
+    return ports
+
+
+def test_every_launch_uses_the_same_port(monkeypatch):
+    """The browser keys the autosaved circuit by address, port included."""
+    usual = serve_module.free_port()
+    monkeypatch.setattr(serve_module, "DEFAULT_PORT", usual)
+    assert _run_launcher([], monkeypatch) == [usual]
+    assert _run_launcher([], monkeypatch) == [usual]
+
+
+def test_a_busy_usual_port_falls_back_to_another(monkeypatch, capsys):
+    with serve_module._listening_socket("127.0.0.1", 0) as holder:
+        busy = holder.getsockname()[1]
+        monkeypatch.setattr(serve_module, "DEFAULT_PORT", busy)
+        monkeypatch.setattr(serve_module, "running_version", lambda url: None)
+        [port] = _run_launcher([], monkeypatch)
+    assert port != busy
+    assert "will not restore" in capsys.readouterr().err
+
+
+def test_launching_again_returns_to_the_running_copy(monkeypatch):
+    with serve_module._listening_socket("127.0.0.1", 0) as holder:
+        monkeypatch.setattr(serve_module, "DEFAULT_PORT", holder.getsockname()[1])
+        monkeypatch.setattr(serve_module, "running_version", lambda url: __version__)
+        assert _run_launcher([], monkeypatch) == []  # no second server
+        # --no-browser asks for a server of its own.
+        assert len(_run_launcher(["--no-browser"], monkeypatch)) == 1
 
 
 def test_serve_examples_flag_overrides_the_bundled_circuits(tmp_path, monkeypatch):

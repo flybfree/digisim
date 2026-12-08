@@ -73,6 +73,13 @@ current value) after settling:
 Errors: **422** if there are no outputs or more than **6** 1-bit inputs
 (`MAX_TRUTH_TABLE_INPUTS` in `digisim.cli`).
 
+### `POST /api/quit`
+
+Stops the server; this is the UI's **Quit** button. It needs the header
+`X-Digisim: quit` and a request from the same machine, and only works when
+started through `digisim serve` or the packaged binary. Otherwise `403`.
+`GET /api/info` reports `can_quit`.
+
 ### `GET /api/info`
 
 What this server is actually serving. Mostly for a packaged build, where the
@@ -130,13 +137,13 @@ digisim serve [options]          # or: python -m digisim serve
 ```
 
 The entry point of the standalone executable, and the convenient one in a
-checkout: it binds a free port, serves the UI from it, opens your browser, and
+checkout: it binds port 8737, serves the UI from it, opens your browser, and
 prints the address.
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--host` | `127.0.0.1` | interface to bind |
-| `--port N` | free port | fixed port; exits `2` with a message if it is already taken |
+| `--port N` | 8737 | exits `2` if a port you name is taken; `0` picks any free one. Left unset, a busy 8737 reopens the digisim already there, or falls back to a free port |
 | `--no-browser` | off | do not open a browser (headless, SSH, CI) |
 | `--print-url` | off | print only the URL, for scripts |
 | `-v`, `--verbose` | off | uvicorn request logging |

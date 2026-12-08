@@ -92,9 +92,15 @@ test("expandedPanelHeight is the ceiling for the current window", () => {
 
 test("serializePanel -> parsePanel round-trips", () => {
   const saved = serializePanel({ height: 400, expanded: true });
-  assert.deepEqual(parsePanel(saved), { v: PANEL_VERSION, height: 400, expanded: true });
+  assert.deepEqual(parsePanel(saved), {
+    v: PANEL_VERSION, height: 400, expanded: true, collapsed: false,
+  });
+  assert.equal(parsePanel(serializePanel({ height: 200, collapsed: true })).collapsed, true);
+  // Saved before panels could be hidden: keep the height, show the panel.
+  const older = JSON.stringify({ v: PANEL_VERSION, height: 300, expanded: false });
+  assert.equal(parsePanel(older).collapsed, false);
   assert.deepEqual(parsePanel(serializePanel({ height: 200 })), {
-    v: PANEL_VERSION, height: 200, expanded: false,
+    v: PANEL_VERSION, height: 200, expanded: false, collapsed: false,
   });
 });
 

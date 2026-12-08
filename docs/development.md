@@ -15,7 +15,7 @@ src/digisim/
   hierarchy.py            # subcircuit flattening (raises CircuitError)
   cli.py                  # `python -m digisim run …` / `serve`, build_truth_table
   paths.py                # where bundled files live: checkout vs frozen bundle
-  serve.py                # standalone launcher: free port, banner, open browser
+  serve.py                # standalone launcher: port, banner, open browser
   server/
     app.py                # FastAPI routes + shared State + /api/examples + /api/info
     static/

@@ -38,7 +38,7 @@ Double-click it, or start it in a terminal to see the address it chose:
 #   press Ctrl+C to stop
 ```
 
-It picks a free port and opens your browser. Flags worth knowing:
+It serves on port 8737 (another if that is busy) and opens your browser. Flags worth knowing:
 `--no-browser`, `--port`, `--host`, `--print-url` (for scripts),
 `--examples DIR` to serve your own circuit library instead of the bundled one.
 When a download misbehaves, `GET /api/info` reports which files that copy
@@ -91,7 +91,7 @@ then run it.
 uv run python -m digisim serve
 ```
 
-That picks a free port and opens your browser. For a fixed address, or a headless
+That serves on port 8737 (another if busy) and opens your browser. For a headless
 box where opening a browser would be a lie, use uvicorn directly:
 
 ```sh
@@ -118,7 +118,7 @@ uv run uvicorn digisim.server.app:app --port 8000
 | Inspect | Click a component: label, value, width/bits, clock period, delay; **Truth table** |
 | Drive inputs | Outputs panel: checkbox for a 1-bit input; for a bus, **click the individual bit buttons** (MSB left) or type the number — the two stay in sync, and bits show the value the engine holds after masking to the width |
 | Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
-| Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values. Drag the strip above it, or **Alt+W**, to grow the panel |
+| Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values. Drag the strip above it, or **Alt+W**, to grow the panel; **Alt+B** hides it to give the canvas the room |
 | See every trace | **Fit rows** in the waveform header squeezes all traces into the panel, growing it if needed; **Ctrl+wheel** zooms rows, and **hovering** names the trace when rows are too short to carry labels |
 | Examples bar | Click **▸ Examples** (or **Alt+E**) to collapse it to a pill and hand the canvas back; the choice is remembered |
 
