@@ -7,12 +7,19 @@
 
 No build step: the frontend is plain ES modules + canvas, served statically.
 
+Neither is needed if you only want to *use* digisim: the
+[releases](https://github.com/flybfree/digisim/releases) page carries a
+single-file executable for Linux and Windows with everything inside.
+[Building standalone executables](development.md#building-standalone-executables)
+covers making your own.
+
 ## Install
 
 ```sh
 git clone https://github.com/flybfree/digisim
 cd digisim
-uv sync          # creates .venv, installs fastapi + uvicorn + pytest (+ httpx2 for dev)
+uv sync          # creates .venv; installs fastapi + uvicorn, plus pytest,
+                 # httpx2 (TestClient) and pyinstaller for development
 ```
 
 With plain pip instead:
@@ -48,10 +55,12 @@ See the [CLI reference](api.md#cli) for all flags.
 ## The web UI
 
 ```sh
-uv run uvicorn digisim.server.app:app
+uv run python -m digisim serve
 ```
 
-Open **http://127.0.0.1:8000**. Then:
+It prints the address it chose — a free port on 127.0.0.1 — and opens your
+browser. Use `uv run uvicorn digisim.server.app:app --port 8000` when you want a
+fixed address, or `digisim serve --no-browser` where there is no browser. Then:
 
 1. Click an example, e.g. `full_adder` — the schematic loads on the canvas.
 2. Toggle inputs in the **Outputs** panel; wires and pins recolor live
@@ -71,8 +80,9 @@ Full walkthrough: [User guide](user-guide.md).
 ## Run the tests
 
 ```sh
-uv run pytest                                    # 114 tests: engine, buses,
-                                                 # hierarchy, API, CLI, examples
+uv run pytest                                    # 146 tests: engine, buses,
+                                                 # hierarchy, API, CLI, examples,
+                                                 # packaging
 node --test src/digisim/server/static/tests       # 55 frontend tests, no deps
 ```
 

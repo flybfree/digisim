@@ -13,9 +13,11 @@ src/digisim/
   sim.py                  # Simulation: settle queue, clocked step + edge cascading, opt-in delays, reset
   waveforms.py            # WaveformRecorder
   hierarchy.py            # subcircuit flattening (raises CircuitError)
-  cli.py                  # `python -m digisim run …`, build_truth_table
+  cli.py                  # `python -m digisim run …` / `serve`, build_truth_table
+  paths.py                # where bundled files live: checkout vs frozen bundle
+  serve.py                # standalone launcher: free port, banner, open browser
   server/
-    app.py                # FastAPI routes + shared State + /api/examples
+    app.py                # FastAPI routes + shared State + /api/examples + /api/info
     static/
       index.html styles.css
       app.js              # panels, palette, inspector, subcircuit flow, history wiring
@@ -26,7 +28,15 @@ src/digisim/
                           #   examples bar, waveform rows) — unit-tested
       tests/              # node --test suite (no deps): dom-stub.js + *.test.js
 examples/*.json           # bundled circuits (served by /api/examples)
-tests/                    # pytest: engine, buses, hierarchy, API (TestClient), CLI, examples
+tests/                    # pytest: engine, buses, hierarchy, API (TestClient), CLI,
+                          #   examples, packaging
+scripts/
+  entry.py                # the executable's __main__ (three lines; see serve.py)
+  build.py                # runs PyInstaller; --dir for a one-directory bundle
+  smoke.py                # starts a built binary and drives it over HTTP
+digisim.spec              # PyInstaller recipe: what goes in the bundle and where
+.github/workflows/
+  release.yml             # builds + smoke-tests on Linux and Windows, publishes
 docs/                     # this documentation
 ```
 
@@ -34,7 +44,7 @@ docs/                     # this documentation
 
 ```sh
 uv sync
-uv run pytest              # full suite (114 tests, ~1.5s)
+uv run pytest              # full suite (146 tests, ~4s)
 node --test src/digisim/server/static/tests   # frontend unit tests (no deps, 55 tests)
 uv run uvicorn digisim.server.app:app --reload --port 8765
 ```
@@ -167,6 +177,64 @@ here:
   every lookup `undefined` and reports a blank canvas;
 - don't derive row height from the canvas height: `max(120, …)` means a short
   waveform is padded, so the division lies about where the lanes are.
+
+## Building standalone executables
+
+A single-file program for people who do not want Python installed:
+
+```sh
+uv run python scripts/build.py            # -> dist/digisim(.exe)
+uv run python scripts/build.py --dir      # -> dist/digisim/  (faster start, inspectable)
+uv run python scripts/build.py --smoke    # build, then verify the artifact
+```
+
+The result embeds a CPython interpreter, the engine, FastAPI/uvicorn, the `static/`
+UI and `examples/`. `digisim serve` is what it runs, so
+`python -m digisim serve` exercises the identical code path — the binary differs
+only in how it is started, which is the property that makes this testable.
+
+**PyInstaller cannot cross-compile.** A Windows `.exe` must be built on Windows,
+so `.github/workflows/release.yml` runs the build on an `ubuntu-latest` /
+`windows-latest` matrix and publishes both to a GitHub Release on a `v*` tag.
+`workflow_dispatch` runs the same build without publishing, which is how a
+packaging change gets checked before it is tagged. CI also *pins the Python
+version*: the interpreter is inside the artifact, so an unpinned runner would let
+a new CPython release change what already-downloaded binaries do.
+
+Three rules keep the bundle honest:
+
+- **Bundled data is declared, not discovered.** `static/` and `examples/` are not
+  imported by anything, so they only appear in the bundle because `digisim.spec`
+  names them, at the exact paths `digisim/paths.py` looks for. That contract is
+  asserted in `tests/test_package.py`: change one side and the suite fails rather
+  than a user finding an empty Examples bar.
+- **Nothing resolves paths against `__file__`.** In a `--onefile` run the code
+  lives in a temporary `sys._MEIPASS` and there is no repository above it, so the
+  old `parents[3] / "examples"` would quietly point at a directory that does not
+  exist. All bundled paths go through `digisim.paths`, which knows both worlds;
+  `/api/info` exposes what it decided, which is what makes a broken bundle
+  diagnosable instead of mysterious.
+- **`uvicorn` is collected whole.** It picks its loop/protocol/lifespan by string
+  and imports them with `importlib`, so the analysis cannot see them; without
+  `collect_all("uvicorn")` the frozen server fails on the first request.
+
+### Verifying a build
+
+`scripts/smoke.py` starts the binary from an **empty temporary directory** and
+drives it over HTTP: the page, the seven JS/CSS assets, the examples listing, and
+a half-adder 1+1 that must come back `sum=0 carry=1`. The working directory is
+the point — `paths.examples_dir()` deliberately falls back to a checkout's
+`examples/`, so a binary that bundled *nothing* would still pass every check if
+it were launched from the source tree. Run it against any artifact:
+
+```sh
+uv run python scripts/smoke.py dist/digisim
+```
+
+It also refuses a target that does not report `frozen: true`, and a
+`static_dir`/`examples_dir` that points back into the repository — two negative
+tests that have already earned their keep: an earlier version ran with `cwd` set
+to the repo, so the checks could not tell a good bundle from a hollow one.
 
 ## Design rules worth keeping
 

@@ -30,6 +30,28 @@
 - [x] **Fit button** (`Shift+F`) — reframes the canvas after the panel takes
       height away
 
+## Packaging
+
+- [x] **`digisim serve`** — picks a free port, prints the URL, opens the browser;
+      `--no-browser` / `--host` / `--port` / `--print-url` / `--examples DIR`;
+      message-box fallback so a windowed build never fails silently
+- [x] **Frozen-safe resource paths** (`digisim/paths.py`) — static UI and examples
+      resolve inside the bundle (`sys._MEIPASS`) or the checkout, with `DIGISIM_EXAMPLES`
+      as the override; `/api/info` exposes what was found
+- [x] **PyInstaller build** — `scripts/build.py`, one-file (or `--dir`), uvicorn
+      collected whole, `digisim.spec` ⇄ `paths.py` contract asserted by the suite
+- [x] **CI matrix + release** — `.github/workflows/release.yml` builds Linux and
+      Windows (PyInstaller cannot cross-compile), smoke-tests each artifact from a
+      scratch directory, publishes to a `v*` release
+- [ ] **macOS build** — needs a runner and an unsigned-binary note; the code is
+      platform-neutral, the CI job is not
+- [ ] **Code signing** — unsigned Windows `.exe` draws SmartScreen warnings, and
+      macOS won't launch unsigned at all; needs a certificate decision first
+- [ ] **Icon and version metadata** for the Windows binary (`version_info` in the
+      spec), plus an app icon for Linux `.desktop` entries
+- [ ] **Linux packaging** beyond the raw binary — AppImage / .deb, or a `digisim.desktop`
+      launcher so it appears in the app menu
+
 ## Small fixes & polish
 
 - [x] Auto-reload static assets in dev — static mount sends `Cache-Control:

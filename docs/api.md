@@ -73,6 +73,27 @@ current value) after settling:
 Errors: **422** if there are no outputs or more than **6** 1-bit inputs
 (`MAX_TRUTH_TABLE_INPUTS` in `digisim.cli`).
 
+### `GET /api/info`
+
+What this server is actually serving. Mostly for a packaged build, where the
+question "did the download lose its JavaScript?" cannot be answered from the
+outside:
+
+```json
+{
+  "version": "0.1.0",
+  "frozen": true,
+  "static_dir": "/tmp/_MEI00017b36eSWAaf/digisim/server/static",
+  "static_ok": true,
+  "examples_dir": "/tmp/_MEI00017b36eSWAaf/examples",
+  "examples": 12
+}
+```
+
+`frozen` is true only inside a bundled executable; `static_ok` means
+`index.html` was found. `scripts/smoke.py` asserts all of it, including that the
+two directories are inside the bundle rather than back on a source tree.
+
 ### `GET /api/examples` · `GET /api/examples/{name}`
 
 List bundled examples (`{"name", "path"}` each) or fetch one circuit payload
@@ -101,6 +122,32 @@ uv run python -m digisim run examples/ripple_counter.json --steps 20 --delays --
 
 Input components start at their power-on value (0/low); the CLI has no input
 override — set `constant` values in the JSON, or use the Python API below.
+
+## Serving the web UI
+
+```sh
+digisim serve [options]          # or: python -m digisim serve
+```
+
+The entry point of the standalone executable, and the convenient one in a
+checkout: it binds a free port, serves the UI from it, opens your browser, and
+prints the address.
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `--host` | `127.0.0.1` | interface to bind |
+| `--port N` | free port | fixed port; exits `2` with a message if it is already taken |
+| `--no-browser` | off | do not open a browser (headless, SSH, CI) |
+| `--print-url` | off | print only the URL, for scripts |
+| `-v`, `--verbose` | off | uvicorn request logging |
+| `--examples DIR` | bundled | serve circuits from `DIR` (sets `DIGISIM_EXAMPLES`) |
+
+Opening the browser is best effort: if there is none, the server keeps running
+and prints the URL to open by hand — and because a windowed Windows build has no
+console to print to, it pops a message box instead of failing silently.
+
+`DIGISIM_EXAMPLES` and `DIGISIM_CACHE_CONTROL` are the environment knobs the
+server reads (examples directory; the `Cache-Control` sent with static files).
 
 ## Python API
 

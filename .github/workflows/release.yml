@@ -1,0 +1,105 @@
+# Builds the standalone executables and publishes them to a GitHub Release.
+#
+# PyInstaller cannot cross-compile, so each artifact is built on its own
+# platform: the matrix is the only way this repository can produce a Windows
+# .exe from a Linux development machine.
+#
+# Push a tag (`git tag v0.2.0 && git push --tags`) to publish; `workflow_dispatch`
+# runs the same build and uploads artifacts without a release, which is how a
+# packaging change gets checked before it is tagged.
+
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  # bash on every step, including Windows, so the build and smoke-test commands
+  # below are one script rather than two dialects that can drift apart.
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            binary: dist/digisim
+            suffix: ""
+          - os: windows-latest
+            platform: windows-x86_64
+            binary: dist/digisim.exe
+            suffix: ".exe"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      # Pinned rather than "latest": the bundle embeds this interpreter, so a
+      # new CPython release changing behaviour would silently change what
+      # downloaded binaries do. Raise it deliberately, with a rebuilt artifact.
+      - name: Install Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --python 3.12
+
+      # Do not spend a build on a tree that does not pass its own tests.
+      - name: Test
+        run: uv run pytest -q
+
+      - name: Test the frontend
+        run: node --test src/digisim/server/static/tests
+
+      - name: Build
+        run: uv run python scripts/build.py
+
+      - name: Record the version
+        run: echo "VERSION=$(uv run python -c 'import digisim; print(digisim.__version__)')" >> "$GITHUB_ENV"
+
+      # The artifact is started as a subprocess and driven over HTTP: it must
+      # serve the UI, the JS module graph and the bundled examples, and simulate
+      # correctly, all from inside the bundle rather than this checkout.
+      - name: Smoke test the executable
+        run: uv run python scripts/smoke.py "${{ matrix.binary }}"
+
+      - name: Name it for download
+        run: |
+          mkdir -p out
+          cp "${{ matrix.binary }}" "out/digisim-${VERSION}-${{ matrix.platform }}${{ matrix.suffix }}"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digisim-${{ matrix.platform }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l artifacts
+          gh release create "$GITHUB_REF_NAME" \
+            --title "digisim $GITHUB_REF_NAME" \
+            --generate-notes \
+            artifacts/digisim-*

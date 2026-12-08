@@ -15,7 +15,35 @@ live (combinational + sequential), and inspect waveforms.
 uv sync
 uv run pytest
 uv run python -m digisim run examples/half_adder.json --truth-table
+uv run python -m digisim serve      # web UI, opens your browser
 ```
+
+## Download (no Python required)
+
+Each [release](https://github.com/flybfree/digisim/releases) carries one
+executable per platform with the engine, the web UI and the twelve examples
+inside. Nothing to install, no interpreter needed:
+
+| Platform | File |
+| --- | --- |
+| Linux x86-64 | `digisim-<version>-linux-x86_64` |
+| Windows x86-64 | `digisim-<version>-windows-x86_64.exe` |
+
+Double-click it, or start it in a terminal to see the address it chose:
+
+```sh
+./digisim-0.1.0-linux-x86_64
+# digisim 0.1.0 — http://127.0.0.1:41237/
+#   examples: /tmp/_MEI00017b36eSWAaf/examples   (its own bundled copy)
+#   press Ctrl+C to stop
+```
+
+It picks a free port and opens your browser. Flags worth knowing:
+`--no-browser`, `--port`, `--host`, `--print-url` (for scripts),
+`--examples DIR` to serve your own circuit library instead of the bundled one.
+When a download misbehaves, `GET /api/info` reports which files that copy
+actually found. Building the binaries is covered in
+[docs/development.md](docs/development.md#building-standalone-executables).
 
 ## Documentation
 
@@ -32,10 +60,15 @@ uv run python -m digisim run examples/half_adder.json --truth-table
 ## Web UI
 
 ```sh
-uv run uvicorn digisim.server.app:app
+uv run python -m digisim serve
 ```
 
-Then open http://127.0.0.1:8000.
+That picks a free port and opens your browser. For a fixed address, or a headless
+box where opening a browser would be a lie, use uvicorn directly:
+
+```sh
+uv run uvicorn digisim.server.app:app --port 8000
+```
 
 ### Controls
 
@@ -240,6 +273,8 @@ settles to, not when it gets there.
 - [x] Twelve bundled examples, each with a behaviour test in `tests/test_examples.py`
 - [x] Resizable bottom panel, collapsible examples bar, dense waveform rows
       (fit-all-traces, row zoom, hover readout)
+- [x] Standalone executables for Linux and Windows (`digisim serve`, bundled
+      examples and UI, CI builds both platforms)
 
 Deferred: Verilog import.
 Full working backlog: [TODO.md](TODO.md).

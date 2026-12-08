@@ -128,7 +128,16 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--truth-table", action="store_true", help="print a truth table instead of stepping")
     run.add_argument("--wave", action="store_true", help="print a text waveform after stepping")
 
+    # `serve` owns its flags in digisim.serve, so the executable and this CLI
+    # present exactly the same ones. Imported lazily: `digisim run` has no
+    # business pulling in the web server's import graph.
+    from digisim.serve import add_arguments, serve
+
+    add_arguments(sub.add_parser("serve", help="run the web UI on this machine and open it"))
+
     args = parser.parse_args(argv)
+    if args.command == "serve":
+        return serve(args)
     try:
         circuit = Circuit.from_file(args.circuit)
     except (OSError, ValueError, CircuitError) as exc:

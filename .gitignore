@@ -3,4 +3,7 @@ __pycache__/
 *.pyc
 *.egg-info/
 .pytest_cache/
+# PyInstaller output: dist/ holds the artifact, build/ its scratch
+# (scripts/build.py, digisim.spec)
 dist/
+build/

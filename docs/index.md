@@ -13,7 +13,7 @@ FastAPI server, vanilla-JS canvas frontend.
 | [Circuit JSON format](circuit-json.md) | File format, every component type, buses, subcircuits |
 | [REST & CLI reference](api.md) | HTTP endpoints, payloads, errors, command line, Python API |
 | [Architecture](architecture.md) | Engine internals: settling, clocking, flattening, module map |
-| [Development](development.md) | Repo layout, tests, adding a component |
+| [Development](development.md) | Repo layout, tests, adding a component, building the standalone executables |
 
 ![schematic editor](screenshot.png)
 
@@ -21,7 +21,11 @@ FastAPI server, vanilla-JS canvas frontend.
 
 ```sh
 uv sync
-uv run uvicorn digisim.server.app:app      # web UI at http://127.0.0.1:8000
+uv run python -m digisim serve             # web UI, opens your browser
 uv run python -m digisim run examples/half_adder.json --truth-table
 uv run pytest
 ```
+
+Want no Python at all? The [releases](https://github.com/flybfree/digisim/releases)
+page has a single-file executable for Linux and Windows; see
+[Development](development.md#building-standalone-executables) for how they are made.

@@ -1,29 +1,33 @@
 """FastAPI server: serves the static UI and the simulation API.
 
-Run with::
+Run from a checkout with::
 
     uv run uvicorn digisim.server.app:app
+
+or as a standalone program (this is what the packaged executable runs)::
+
+    digisim serve
+
+Bundled files are located through :mod:`digisim.paths`, never by path maths
+against ``__file__``, so the same code serves a dev checkout and a frozen
+one-file binary.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
-
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from digisim import __version__
 from digisim.circuit import Circuit
 from digisim.cli import build_truth_table
 from digisim.core import CircuitError, OscillationError, _bits_to_int
+from digisim.paths import examples_dir, is_frozen, static_dir
 from digisim.sim import Simulation
 
-STATIC_DIR = Path(__file__).parent / "static"
-EXAMPLES_DIR = Path(
-    os.environ.get("DIGISIM_EXAMPLES", Path(__file__).resolve().parents[3] / "examples")
-)
 # Static assets always revalidate by default so edited JS/CSS reload without
 # a hard refresh. Set DIGISIM_CACHE_CONTROL (e.g. "public, max-age=3600") to
 # opt into real caching when serving digisim somewhere permanent.
@@ -170,19 +174,42 @@ def truth_table() -> dict:
 
 @app.get("/api/examples")
 def list_examples() -> list[dict]:
-    if not EXAMPLES_DIR.is_dir():
+    directory = examples_dir()
+    if directory is None:
         return []
-    return [{"name": p.stem} for p in sorted(EXAMPLES_DIR.glob("*.json"))]
+    return [{"name": p.stem} for p in sorted(directory.glob("*.json"))]
 
 
 @app.get("/api/examples/{name}")
 def get_example(name: str) -> dict:
-    if "/" in name or ".." in name:
+    directory = examples_dir()
+    if "/" in name or ".." in name or directory is None:
         raise HTTPException(404, "unknown example")
-    path = EXAMPLES_DIR / f"{name}.json"
+    path = directory / f"{name}.json"
     if not path.is_file():
         raise HTTPException(404, "unknown example")
     return json.loads(path.read_text())
 
 
-app.mount("/", RevalidatingStaticFiles(directory=STATIC_DIR, html=True), name="static")
+@app.get("/api/info")
+def info() -> dict:
+    """What this server is actually serving, for diagnosing a packaged build.
+
+    When a downloaded binary shows an empty page the interesting question is
+    which files it found — usually a data file the bundler left out — and that
+    is not answerable from outside. The launcher prints the same paths at
+    startup; this makes them checkable without a terminal.
+    """
+    directory = examples_dir()
+    static = static_dir()
+    return {
+        "version": __version__,
+        "frozen": is_frozen(),
+        "static_dir": str(static),
+        "static_ok": (static / "index.html").is_file(),
+        "examples_dir": str(directory) if directory else None,
+        "examples": len(list(directory.glob("*.json"))) if directory else 0,
+    }
+
+
+app.mount("/", RevalidatingStaticFiles(directory=static_dir(), html=True), name="static")
