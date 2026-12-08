@@ -94,6 +94,12 @@ pins. Unconnected inputs read low.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU, 4-bit
   comparator, barrel shifter, universal shift register, 7-segment decoder.
+  With a dozen of them the bar wraps to two rows, so it collapses: click
+  **▸ Examples** (anywhere on the text, or press **Alt+E**) and it shrinks to a
+  small pill, giving back about 30px of canvas — press **Fit** afterwards and
+  the circuit is drawn larger into the reclaimed space. The collapsed list also
+  leaves the `Tab` order. Your choice is remembered per browser; the bar starts
+  expanded for first-time visitors, so the examples stay discoverable.
 
 The **universal shift register** takes two `Mode` bits:
 

@@ -6,6 +6,7 @@ import {
   SESSION_VERSION,
   SESSION_KEY,
   PANEL_VERSION,
+  PANEL_KEY,
   PANEL_MIN_HEIGHT,
   PANEL_DEFAULT_HEIGHT,
   parsePanel,
@@ -13,6 +14,10 @@ import {
   clampPanelHeight,
   expandedPanelHeight,
   panelLimits,
+  EXAMPLES_KEY,
+  EXAMPLES_VERSION,
+  parseExamples,
+  serializeExamples,
 } from "../session.js";
 
 const circuit = {
@@ -121,4 +126,49 @@ test("a measured ceiling can tighten the fraction bound", () => {
   assert.equal(clampPanelHeight(600, 1000, 400), 400);
   assert.equal(expandedPanelHeight(1000, 400), 400);
   assert.equal(expandedPanelHeight(1000, undefined), 720, "no override -> fraction bound");
+});
+
+// -- examples bar preferences --------------------------------------------------
+
+test("the examples bar key is distinct from the panel's", () => {
+  assert.notEqual(EXAMPLES_KEY, PANEL_KEY);
+});
+
+test("serializeExamples -> parseExamples round-trips both states", () => {
+  assert.deepEqual(parseExamples(serializeExamples({ collapsed: true })), {
+    v: EXAMPLES_VERSION, collapsed: true,
+  });
+  assert.deepEqual(parseExamples(serializeExamples({ collapsed: false })), {
+    v: EXAMPLES_VERSION, collapsed: false,
+  });
+});
+
+test("serializeExamples defaults to expanded", () => {
+  assert.deepEqual(parseExamples(serializeExamples({})), {
+    v: EXAMPLES_VERSION, collapsed: false,
+  });
+  assert.deepEqual(parseExamples(serializeExamples(undefined)), {
+    v: EXAMPLES_VERSION, collapsed: false,
+  });
+  assert.deepEqual(parseExamples(serializeExamples({ collapsed: "yes" })), {
+    v: EXAMPLES_VERSION, collapsed: true,
+  }, "anything truthy counts as collapsed when writing");
+});
+
+test("parseExamples rejects anything the UI should not trust", () => {
+  const bad = [
+    null,
+    "",
+    "not json",
+    "[]",
+    "null",
+    JSON.stringify({ v: 99, collapsed: true }), // wrong version
+    JSON.stringify({ collapsed: true }), // no version
+    JSON.stringify({ v: EXAMPLES_VERSION, collapsed: "yes" }), // not a boolean
+    JSON.stringify({ v: EXAMPLES_VERSION }), // collapsed must be explicit
+    JSON.stringify({ v: EXAMPLES_VERSION, collapsed: null }),
+  ];
+  for (const raw of bad) {
+    assert.equal(parseExamples(raw), null, `should reject ${String(raw)}`);
+  }
 });

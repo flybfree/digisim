@@ -193,8 +193,11 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
   left: 0.75rem;
   /* Bounded so the last examples are reachable on a narrow window rather than
      clipped by #canvas-wrap's overflow; the list wraps and the bar grows
-     upward, which _overlayInsets() measures, so nothing is ever hidden. */
+     upward, which _overlayInsets() measures, so nothing is ever hidden.
+     fit-content (rather than stretching left-to-right) so the collapsed pill
+     is only as wide as its toggle, not a full-width empty bar. */
   right: 0.75rem;
+  width: fit-content;
   max-width: calc(100% - 1.5rem);
   display: flex;
   align-items: baseline;
@@ -215,7 +218,35 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
   padding: 0;
   min-width: 0; /* allow the list to shrink and wrap instead of overflowing */
 }
-#examples-bar > span:first-child { flex: none; }
+/* display:flex above would otherwise beat the [hidden] attribute. */
+#examples[hidden] { display: none; }
+/* The label and chevron are one disclosure button, so the whole "▸ Examples"
+   text is clickable/focusable — not just a 10px chevron you have to aim at. */
+.examples-disclosure {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  padding: 0.1rem 0.2rem;
+}
+.examples-disclosure:hover {
+  color: var(--text);
+}
+.examples-disclosure .chev {
+  display: inline-block;
+  font-size: 0.62rem;
+  line-height: 1;
+  transition: transform 0.12s ease;
+}
+.examples-disclosure[aria-expanded="true"] .chev {
+  transform: rotate(90deg); /* points down when the list is open */
+}
+/* Collapsed: a tight pill around the disclosure button alone. */
+#examples-bar[data-collapsed="true"] { padding: 0.15rem 0.35rem; }
 #examples button { font-size: 0.75rem; padding: 0.15rem 0.5rem; }
 
 /* These panels float over the canvas, so their padding and gaps must not eat

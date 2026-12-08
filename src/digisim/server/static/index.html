@@ -65,7 +65,16 @@
       </div>
       <div id="inspector" hidden data-overlay="top"></div>
       <div id="examples-bar" data-overlay="bottom">
-        <span>Examples:</span>
+        <button
+          id="examples-toggle"
+          class="examples-disclosure"
+          title="Collapse examples (Alt+E)"
+          aria-expanded="true"
+          aria-controls="examples"
+        >
+          <span class="chev" aria-hidden="true">&#x25B8;</span>
+          <span id="examples-label">Examples</span>
+        </button>
         <ul id="examples"></ul>
       </div>
     </div>
