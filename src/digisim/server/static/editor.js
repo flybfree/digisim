@@ -7,7 +7,7 @@
 
 const GRID = 20; // world px per grid cell
 const PIN_HIT = 9; // screen px pin dot size reference
-const PIN_GRAB = 14; // screen px generous pin grab radius
+const WIRE_CAP = 8; // world px pin capture circle (drawn ring == capture zone)
 const WIRE_HIT = 6; // screen px wire hit tolerance
 const DRAG_THRESHOLD = 4; // screen px before a press becomes a drag
 
@@ -573,26 +573,33 @@ export class Editor {
     return pins;
   }
 
-  _pinAt(wp, { scale = 1 } = {}) {
+  // Single source of truth for a pin's grab/capture size, in WORLD px. The
+  // ring drawn around a pin is exactly this radius, so the cursor must be
+  // INSIDE the visible circle to grab or connect it. Adjacent gate input
+  // pins sit ~17 world px apart, so an 8 px circle never overlaps; a small
+  // screen-space floor keeps pins clickable when zoomed far out.
+  _captureRadiusWorld(p) {
+    let r = WIRE_CAP;
+    if (
+      p.kind === "out" &&
+      this.gateStyle === "shapes" &&
+      GATE_SHAPES.has(p.comp.type) &&
+      BUBBLED.has(p.comp.type)
+    ) {
+      // The output pin sits at the bubble centre; cover the whole bubble.
+      const r0 = this.compRect(p.comp);
+      r = Math.max(r, this._gateGeom(p.comp.type, r0.x, r0.y, r0.w, r0.h).br);
+    }
+    return Math.max(r, 5 / this.camera.zoom); // never smaller than 5 screen px
+  }
+
+  _pinAt(wp) {
     let best = null;
     let bestDist = Infinity;
     for (const p of this._allPins()) {
-      let threshold = (PIN_GRAB * scale) / this.camera.zoom;
-      // A shape gate's output pin is its bubble: let the whole circle hit.
-      if (
-        p.kind === "out" &&
-        this.gateStyle === "shapes" &&
-        GATE_SHAPES.has(p.comp.type) &&
-        BUBBLED.has(p.comp.type)
-      ) {
-        const r = this.compRect(p.comp);
-        threshold = Math.max(
-          threshold,
-          this._gateGeom(p.comp.type, r.x, r.y, r.w, r.h).br * 2
-        );
-      }
+      const threshold = this._captureRadiusWorld(p);
       const d = Math.hypot(p.pos.x - wp.x, p.pos.y - wp.y);
-      if (d < threshold && d < bestDist) {
+      if (d <= threshold && d < bestDist) {
         bestDist = d;
         best = p;
       }
@@ -604,17 +611,18 @@ export class Editor {
     return a.kind !== b.kind && a.comp.id !== b.comp.id;
   }
 
-  // Nearest pin that could legally receive a wire from `from` — scanned
-  // independently of _pinAt so an incompatible pin next to a compatible
-  // one never blocks the magnet.
-  _nearestCompatiblePin(wp, from, scale = 1) {
-    const threshold = (PIN_GRAB * scale) / this.camera.zoom;
+  // Nearest pin that could legally receive a wire from `from`. Capture
+  // requires the cursor INSIDE the pin's capture circle — the same radius
+  // the candidate ring is drawn at (see _captureRadiusWorld) — so adjacent
+  // pins never compete, and nearest-wins resolves any that still touch.
+  _nearestCompatiblePin(wp, from) {
     let best = null;
     let bestDist = Infinity;
     for (const p of this._allPins()) {
       if (!this._wireCompatible(from, p)) continue;
       const d = Math.hypot(p.pos.x - wp.x, p.pos.y - wp.y);
-      if (d < threshold && d < bestDist) {
+      const cap = this._captureRadiusWorld(p);
+      if (d <= cap && d < bestDist) {
         bestDist = d;
         best = p;
       }
@@ -754,8 +762,9 @@ export class Editor {
     // finish, retarget, or cancel it; press-drag anywhere keeps drawing
     // the lead — marquee/move never steal a wire in progress.
     if (this.wiring) {
-      // Magnet: anywhere near a pin that can receive this wire completes it.
-      const snap = this._nearestCompatiblePin(wp, this.wiring.from, 2.2);
+      // Magnet: a compatible pin whose capture circle contains the cursor
+      // completes on click. The circle radius equals the drawn ring.
+      const snap = this._nearestCompatiblePin(wp, this.wiring.from);
       if (snap) {
         if (this._addWire(this.wiring.from, snap)) this.onStateChange();
         this.wiring = null;
@@ -763,7 +772,7 @@ export class Editor {
         this.render();
         return;
       }
-      const target = this._pinAt(wp, { scale: 2.2 });
+      const target = this._pinAt(wp);
       if (
         target &&
         target.kind === this.wiring.from.kind &&
@@ -835,17 +844,9 @@ export class Editor {
       return;
     }
 
-    // Empty space but near a pin: grab that pin and start drawing a wire
-    // (marquee only starts where no pin is within reach).
-    const near = this._pinAt(wp, { scale: 2 });
-    if (near) {
-      this.wiring = { from: near };
-      this.drag = { mode: "wire", from: near, startScreen: sp };
-      this.render();
-      return;
-    }
-
     // Empty canvas: drag out a marquee selection (Space held pans instead).
+    // A press inside any pin's capture circle was already claimed above
+    // (the early _pinAt check), so a marquee only starts where no pin is.
     this.drag = { mode: "marquee", startScreen: sp, additive: e.shiftKey };
   }
 
@@ -856,11 +857,7 @@ export class Editor {
       // Idle hover: highlight pins, suggest cursors.
       const wp = this.toWorld(sp.x, sp.y);
       if (this.wiring) {
-        this._hoverCandidate = this._nearestCompatiblePin(
-          wp,
-          this.wiring.from,
-          2.2
-        );
+        this._hoverCandidate = this._nearestCompatiblePin(wp, this.wiring.from);
         this._hoverPin = null;
         this.canvas.style.cursor = this._hoverCandidate ? "copy" : "crosshair";
       } else {
@@ -879,7 +876,7 @@ export class Editor {
     this._hoverPin = null;
     const wp = this.toWorld(sp.x, sp.y);
     if (this.drag.mode === "wire") {
-      this._hoverCandidate = this._nearestCompatiblePin(wp, this.drag.from, 2.2);
+      this._hoverCandidate = this._nearestCompatiblePin(wp, this.drag.from);
     } else {
       this._hoverCandidate = null;
     }
@@ -929,7 +926,7 @@ export class Editor {
         // pin connects (the magnet already locked the lead onto it). A
         // release that misses leaves the session armed so a following
         // click can finish it.
-        const target = this._nearestCompatiblePin(wp, drag.from, 2.2);
+        const target = this._nearestCompatiblePin(wp, drag.from);
         if (target && this._addWire(drag.from, target)) {
           this.wiring = null;
           this._hoverCandidate = null;
@@ -1138,23 +1135,24 @@ export class Editor {
     // Magnetic endpoint: lock the rubber line onto the candidate pin.
     const cand = this._hoverCandidate;
     const s1 = cand ? this.toScreen(cand.pos) : this.mouse;
-    // Glow every pin that can accept this wire.
+    // Ring every pin that can accept this wire. Drawn radius == capture
+    // radius (_captureRadiusWorld): you must be inside the circle to connect.
     for (const p of this._allPins()) {
       if (!this._wireCompatible(from, p)) continue;
       const ps = this.toScreen(p.pos);
-      const r = Math.max(5, PIN_GRAB * this.camera.zoom);
+      const r = this._captureRadiusWorld(p) * this.camera.zoom;
       const hovered =
         this._hoverCandidate &&
         this._hoverCandidate.comp.id === p.comp.id &&
         this._hoverCandidate.kind === p.kind &&
         this._hoverCandidate.pin === p.pin;
       ctx.beginPath();
-      ctx.arc(ps.x, ps.y, hovered ? r * 1.35 : r, 0, Math.PI * 2);
+      ctx.arc(ps.x, ps.y, r, 0, Math.PI * 2);
       if (hovered) {
         ctx.fillStyle = "rgba(66, 165, 245, 0.35)";
         ctx.fill();
       }
-      ctx.lineWidth = 2;
+      ctx.lineWidth = hovered ? 2.5 : 1.5;
       ctx.strokeStyle = COLORS.selected;
       ctx.stroke();
     }
@@ -1168,7 +1166,7 @@ export class Editor {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
-    ctx.arc(s0.x, s0.y, Math.max(6, PIN_GRAB * this.camera.zoom), 0, Math.PI * 2);
+    ctx.arc(s0.x, s0.y, this._captureRadiusWorld(from) * this.camera.zoom, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(66, 165, 245, 0.3)";
     ctx.fill();
     ctx.lineWidth = 2.5;
@@ -1182,7 +1180,7 @@ export class Editor {
     if (!p) return;
     const ps = this.toScreen(p.pos);
     ctx.beginPath();
-    ctx.arc(ps.x, ps.y, Math.max(5, PIN_GRAB * this.camera.zoom), 0, Math.PI * 2);
+    ctx.arc(ps.x, ps.y, this._captureRadiusWorld(p) * this.camera.zoom, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(66, 165, 245, 0.18)";
     ctx.fill();
     ctx.lineWidth = 1.5;

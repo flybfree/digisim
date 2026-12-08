@@ -25,16 +25,22 @@ the bottom.
 
 1. Click an **output** (on gates with a bubble, the whole bubble is the
    target) — it highlights and a dashed lead follows the mouse.
-2. All pins that can accept the wire are ringed in blue.
-3. Click one of them: the wire snaps in. Click the same pin again, press
-   `Esc`, or right-click to cancel; click a *different* output to retarget
-   the lead.
+2. All pins that can accept the wire show a small **blue circle** — that
+   circle *is* the capture zone. Move the cursor inside a circle and that
+   pin fills in and the lead locks onto it.
+3. Click it (or release, if you were dragging): the wire snaps in. Click the
+   same pin again, press `Esc`, or right-click to cancel; click a *different*
+   output to retarget the lead.
 
-Pins are forgiving grab targets (~14 px radius): pressing in empty space
-just off a pin grabs the nearest one, and while the lead is armed you can
-press-drag from anywhere on the canvas — the marquee never hijacks a wire
-in progress. A drag that misses its target leaves the lead armed, so you
-can finish with a click.
+**What you see is what you get:** a pin only connects when the cursor is
+*inside* its drawn circle — there is no invisible far-away magnet. The circles
+are sized so neighbouring pins' circles don't overlap (a gate's `a`/`b` rows
+stay a hair apart), so a click is never ambiguous; if two circles ever do
+touch, the nearest pin wins and is the one shown filled. The armed bubble of a
+complemented gate covers the whole bubble. While the lead is armed you can
+press-drag from anywhere on the canvas — the marquee never hijacks a wire in
+progress — and a drag that misses its target leaves the lead armed so you can
+finish with a click.
 
 Signal state is drawn live: wires and pins turn **green** when high, **blue**
 ( thicker ) for nonzero buses; squares mark multi-bit pins, circles 1-bit
