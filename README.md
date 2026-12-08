@@ -74,6 +74,8 @@ Bundled examples:
   step, built from a mux cascade.
 - **Universal shift register** — clocked hold / shift right / shift left /
   parallel load, selected by two mode bits.
+- **7-segment decoder** — BCD digit to seven segment outputs, drawn as a
+  decoder plus an AND array and an OR plane; codes above 9 blank the display.
 
 ## API
 

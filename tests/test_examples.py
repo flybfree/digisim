@@ -269,3 +269,33 @@ def test_shift_register_holds_across_idle_clocks():
     circuit.set_input("m", 0)  # hold
     sim.run(10)
     assert circuit.signal_snapshot()["q.out"] == 0b1011
+
+
+# Which segments light for each digit: a is the top bar, then clockwise b/c on
+# the right, d/e/f on the bottom and left, g the middle bar.
+SEGMENT_MAP = {
+    "a": "02356789",
+    "b": "01234789",
+    "c": "013456789",
+    "d": "0235689",
+    "e": "0268",
+    "f": "045689",
+    "g": "2345689",
+}
+
+
+def test_seven_segment_example():
+    """The ten BCD digit patterns, and a blank display for codes above 9."""
+    circuit = Circuit.from_file(EXAMPLES / "seven_segment.json")
+    sim = Simulation(circuit)
+    for digit in range(16):
+        circuit.set_input("d", digit)
+        sim.settle()
+        snap = circuit.signal_snapshot()
+        lit = "".join(seg for seg in "abcdefg" if snap[f"o{seg}.out"])
+        want = (
+            "".join(seg for seg in "abcdefg" if str(digit) in SEGMENT_MAP[seg])
+            if digit < 10
+            else ""  # not a BCD code
+        )
+        assert lit == want, f"input {digit}: lit {lit!r}, want {want!r}"

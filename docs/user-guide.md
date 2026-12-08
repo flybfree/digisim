@@ -83,7 +83,7 @@ pins. Unconnected inputs read low.
   circuit**, **Import**, or loading an **Example** replaces it.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU, 4-bit
-  comparator, barrel shifter, universal shift register.
+  comparator, barrel shifter, universal shift register, 7-segment decoder.
 
 The **universal shift register** takes two `Mode` bits:
 
@@ -97,6 +97,12 @@ The **universal shift register** takes two `Mode` bits:
 The **barrel shifter** shifts `Data` by `Shift` (0–3) in one step; `Dir` picks
 the direction (1 = right). It shifts both ways with a single set of stages by
 reversing the bit order, shifting left, and reversing back.
+
+The **7-segment decoder** turns a BCD digit into segments `A`–`G`. It is wired
+the way a ROM is — a literal bank, two 2-to-4 decoders, an AND array for the ten
+minterms, then one OR plane per segment — and every segment is qualified by a
+`valid` term, so the six inputs that are not BCD codes (10–15) blank the display
+instead of showing a pattern.
 
 The **4-bit ALU** picks its operation from the 3-bit `Sel` input:
 
