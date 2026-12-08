@@ -150,6 +150,12 @@ shows hex. The engine only requires ≥ 1; the editor's inspector clamps
 
 - **Ports are `input` / `output` components inside the definition**; the pin
   name is the component **id** (`ha1` above has pins `a`, `b`, `sum`, `cout`).
+- **Port order comes from position**: an instance's pins are ordered by the
+  ports' `y` then `x`, then `id`, so the coordinates decide the layout (the
+  editor's `hierarchy.js:portsOf` and the server's `hierarchy.py:def_ports` sort
+  identically). Two ports with one `id` are rejected: they would be one pin.
+- A port's `width` makes it a bus port; the width must match the net at the
+  boundary and what it drives inside, like any other wire.
 - Instances reference the definition: `{"type": "sub", "def": "half_adder"}`.
 - A driven port becomes a wire passthrough during flattening; undriven input
   ports read low. Output ports stay observable as `instance.port`

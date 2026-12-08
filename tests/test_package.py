@@ -43,7 +43,7 @@ def test_static_dir_in_a_checkout():
 
 def test_examples_dir_finds_the_repo_examples():
     assert paths.examples_dir() == ROOT / "examples"
-    assert len(list(paths.examples_dir().glob("*.json"))) == 12
+    assert len(list(paths.examples_dir().glob("*.json"))) == 13
 
 
 def test_not_frozen_during_tests():

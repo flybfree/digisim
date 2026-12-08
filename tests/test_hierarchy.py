@@ -9,12 +9,14 @@ from digisim.sim import Simulation
 
 HALF_ADDER_DEF = {
     "components": [
-        {"id": "a", "type": "input"},
-        {"id": "b", "type": "input"},
-        {"id": "x1", "type": "xor"},
-        {"id": "n1", "type": "and"},
-        {"id": "sum", "type": "output"},
-        {"id": "cout", "type": "output"},
+        # Positions matter: an instance's pins follow the ports' top-to-bottom
+        # order, so the fixture carries the coordinates the editor would give.
+        {"id": "a", "type": "input", "x": 0, "y": 0},
+        {"id": "b", "type": "input", "x": 0, "y": 4},
+        {"id": "x1", "type": "xor", "x": 4, "y": 1},
+        {"id": "n1", "type": "and", "x": 4, "y": 5},
+        {"id": "sum", "type": "output", "x": 9, "y": 1},
+        {"id": "cout", "type": "output", "x": 9, "y": 5},
     ],
     "wires": [
         {"from": ["a", "out"], "to": ["x1", "a"]},
@@ -39,6 +41,103 @@ def test_def_ports():
     ins, outs = def_ports(HALF_ADDER_DEF)
     assert ins == ["a", "b"]
     assert outs == ["sum", "cout"]
+
+
+def test_def_ports_follow_position_not_declaration_order():
+    """Dragging a port in the editor reorders the pins of every instance."""
+    definition = {
+        "components": [
+            {"id": "cout", "type": "output", "x": 9, "y": 8},
+            {"id": "late", "type": "input", "x": 0, "y": 9},
+            {"id": "b", "type": "input", "x": 0, "y": 4},
+            {"id": "a", "type": "input", "x": 0, "y": 0},
+            {"id": "sum", "type": "output", "x": 9, "y": 1},
+        ],
+        "wires": [],
+    }
+    ins, outs = def_ports(definition)
+    assert ins == ["a", "b", "late"]
+    assert outs == ["sum", "cout"]
+
+
+def test_def_ports_are_deterministic_without_positions():
+    # Components with no coordinates at all (hand-written JSON) still get a
+    # stable order rather than whatever the dict happens to yield.
+    definition = {
+        "components": [
+            {"id": "z", "type": "input"},
+            {"id": "y", "type": "input"},
+        ],
+        "wires": [],
+    }
+    assert def_ports(definition)[0] == ["y", "z"]
+
+
+def test_def_ports_rejects_duplicate_port_names():
+    """Two ports with one name would be one pin, and wires could not choose."""
+    definition = {
+        "components": [
+            {"id": "a", "type": "input", "x": 0, "y": 0},
+            {"id": "a", "type": "input", "x": 0, "y": 4},
+        ],
+        "wires": [],
+    }
+    with pytest.raises(CircuitError, match="duplicate port"):
+        def_ports(definition)
+    data = {
+        "components": [{"id": "u", "type": "sub", "def": "d"}],
+        "wires": [],
+        "subcircuits": {"d": definition},
+    }
+    with pytest.raises(CircuitError, match="duplicate port"):
+        flatten_json(data)
+
+
+def test_bus_ports_cross_the_boundary_intact():
+    """A multi-bit port is just an input/output component with a width."""
+    definition = {
+        "components": [
+            {"id": "D", "type": "input", "width": 4, "x": 0, "y": 0},
+            {"id": "Q", "type": "output", "width": 4, "x": 9, "y": 0},
+        ],
+        "wires": [{"from": ["D", "out"], "to": ["Q", "in"]}],
+    }
+    data = {
+        "components": [
+            {"id": "src", "type": "constant", "value": 13, "width": 4},
+            {"id": "u", "type": "sub", "def": "buf4"},
+            {"id": "tap", "type": "output", "width": 4},
+        ],
+        "wires": [
+            {"from": ["src", "out"], "to": ["u", "D"]},
+            {"from": ["u", "Q"], "to": ["tap", "in"]},
+        ],
+        "subcircuits": {"buf4": definition},
+    }
+    circuit = Circuit.from_json(data)
+    Simulation(circuit).settle()
+    assert circuit.signal_snapshot()["tap.out"] == 13
+
+
+def test_bus_port_width_mismatch_is_reported():
+    definition = {
+        "components": [
+            {"id": "D", "type": "input", "width": 4, "x": 0, "y": 0},
+            # The port's own width was left at 1: the net cannot fit.
+            {"id": "Q", "type": "output", "x": 9, "y": 0},
+        ],
+        "wires": [{"from": ["D", "out"], "to": ["Q", "in"]}],
+    }
+    data = {
+        "components": [
+            {"id": "src", "type": "constant", "value": 13, "width": 4},
+            {"id": "u", "type": "sub", "def": "buf4"},
+        ],
+        "wires": [{"from": ["src", "out"], "to": ["u", "D"]}],
+        "subcircuits": {"buf4": definition},
+    }
+    with pytest.raises(CircuitError, match="width mismatch"):
+        Circuit.from_json(data)
 
 
 def test_flatten_driven_ports_drop_inputs_keep_outputs():

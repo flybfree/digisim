@@ -6,6 +6,7 @@
 // them to the server; the editor never talks to the network itself.
 
 import { fitView } from "./layout.js";
+import { portNames } from "./hierarchy.js";
 
 const GRID = 20; // world px per grid cell
 const PIN_HIT = 9; // screen px pin dot size reference
@@ -42,14 +43,10 @@ const BUS_BIT_PIN_NAMES = (comp) => {
 // sub instances (ports come from the definition, when provided).
 export function pinsFor(comp, defs) {
   if (comp.type === "sub") {
-    const def = defs?.[comp.def];
-    const inP = [];
-    const outP = [];
-    for (const c of def?.components || []) {
-      if (c.type === "input") inP.push(c.id);
-      else if (c.type === "output") outP.push(c.id);
-    }
-    return { in: inP, out: outP };
+    // Ports come from the definition, ordered by where they sit in it (see
+    // hierarchy.js:portsOf), so dragging a port moves the pin on every
+    // instance. The server orders the same way when it flattens.
+    return portNames(defs?.[comp.def]);
   }
   switch (comp.type) {
     case "merge":
@@ -349,9 +346,53 @@ export class Editor {
     return structuredClone(this.circuit);
   }
 
+  // Operations that cross scope boundaries — renaming a port, encapsulating a
+  // selection — edit the definition *and* the instance wires in every parent
+  // scope. Undoing only the scope on the canvas would leave the circuit wired
+  // to ports that no longer exist, so the app installs a document hook and
+  // history records the whole document instead.
+  setDocumentAccess(access) {
+    this.documentAccess = access || null; // {get(), restore(document)}
+  }
+
+  _snapshotNow() {
+    if (this.documentAccess) {
+      return { document: structuredClone(this.documentAccess.get()) };
+    }
+    return { scope: this._cloneState() };
+  }
+
+  _restore(entry) {
+    if (entry.document) this.documentAccess.restore(entry.document);
+    else this.circuit = entry.scope;
+  }
+
   // Record the current (pre-mutation) state; call immediately before edits.
   snapshot() {
-    this._pushSnapshot(this._cloneState());
+    this._pushSnapshot(this._snapshotNow());
+  }
+
+  // Applies a whole-document edit as one undo step. The mutation runs against a
+  // copy first: if it reports a failure (a port name that is already taken, say)
+  // the real circuit is untouched and nothing lands on the undo stack, and if it
+  // succeeds the copy simply *becomes* the circuit.
+  //
+  // Returns whatever `mutate` returned: {ok: true, ...} or {ok: false, error}.
+  applyDocumentEdit(mutate) {
+    if (!this.documentAccess) return { ok: false, error: "no document loaded" };
+    const current = this.documentAccess.get();
+    const probe = structuredClone(current);
+    const result = mutate(probe);
+    if (!result || result.ok === false) {
+      return result || { ok: false, error: "edit failed" };
+    }
+    this._pushSnapshot({ document: current });
+    this.documentAccess.restore(probe);
+    this.wiring = null;
+    this.onStateChange?.();
+    this.render();
+    this._historyChanged();
+    return result;
   }
 
   _pushSnapshot(state) {
@@ -373,8 +414,8 @@ export class Editor {
 
   undo() {
     if (!this._undo.length) return;
-    this._redo.push(this._cloneState());
-    this.circuit = this._undo.pop();
+    this._redo.push(this._snapshotNow());
+    this._restore(this._undo.pop());
     this.wiring = null;
     this._clearSelection();
     this.onStateChange();
@@ -384,8 +425,8 @@ export class Editor {
 
   redo() {
     if (!this._redo.length) return;
-    this._undo.push(this._cloneState());
-    this.circuit = this._redo.pop();
+    this._undo.push(this._snapshotNow());
+    this._restore(this._redo.pop());
     this.wiring = null;
     this._clearSelection();
     this.onStateChange();
@@ -881,7 +922,7 @@ export class Editor {
       // Drag every selected component (group move; usually just one).
       // A press that never passes the drag threshold is just a click: the
       // component stays put, highlighted as the movable selection.
-      this._preMove = this._cloneState();
+      this._preMove = this._snapshotNow();
       const offsets = new Map();
       const comps = this.selectedComponentIds()
         .map((id) => this.circuit.components.find((c) => c.id === id))

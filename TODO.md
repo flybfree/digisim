@@ -72,6 +72,12 @@
       ES-module graph, not just `index.html`)
 - [x] Multi-select + marquee (shift-click toggles, marquee drag, group move)
 - [x] Align/distribute tools for selected components (floating align bar)
+- [x] Make subcircuits usable for real: **Port** name field in the inspector
+      (renames the pin on every instance, wires and all), instance pins ordered
+      by port position, **Encapsulate** (selection → definition with ports
+      created from the crossing wires), **Rename** / **Duplicate** definition,
+      inspector working inside a definition, and one undo step covering every
+      scope for cross-scope edits
 - [x] Copy-able circuit JSON (toolbar **Copy JSON** / **Paste JSON** — share/
       paste circuits without a file round-trip, with a paste-box fallback)
 - [x] Save circuits to browser localStorage as autosave (survive a refresh —

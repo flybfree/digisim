@@ -4,6 +4,13 @@ import { Editor } from "./editor.js";
 import { WaveformView } from "./waves.js";
 import { autoLayout } from "./layout.js";
 import {
+  duplicateSubcircuit,
+  encapsulate,
+  isPort,
+  renameComponent,
+  renameSubcircuit,
+} from "./hierarchy.js";
+import {
   SESSION_KEY,
   parseSession,
   serializeSession,
@@ -489,6 +496,97 @@ async function newSubcircuit() {
   scheduleAutosave();
 }
 
+// -- hierarchy editing ---------------------------------------------------------
+
+// Runs one of hierarchy.js's operations through the editor, which applies it to
+// a copy, records a single undo step for the whole document (a port rename
+// reaches every scope, so undo has to as well), and persists. On failure the
+// circuit is untouched and the reason is shown.
+function hierarchyEdit(mutate) {
+  const result = editor.applyDocumentEdit(mutate);
+  if (!result.ok) {
+    showError(result.error);
+    return result;
+  }
+  showError("");
+  if (editor.selected) showInspector(editor.selected);
+  renderSubPalette();
+  return result;
+}
+
+// Renaming a component, a port, or a whole definition is the same two-step
+// prompt: ask for the new name, then let the operation validate it.
+function promptName(title, current) {
+  const answer = window.prompt(title, current);
+  if (answer == null) return null;
+  return answer.trim();
+}
+
+function renameDefinition() {
+  const name = defStack[defStack.length - 1];
+  if (!name) return;
+  const wanted = promptName("Subcircuit name:", name);
+  if (!wanted || wanted === name) return;
+  const result = hierarchyEdit((doc) => renameSubcircuit(doc, name, wanted));
+  if (result.ok) {
+    // The bar and the autosaved session both track the definition by name.
+    defStack[defStack.length - 1] = wanted;
+    updateDefBar();
+  }
+}
+
+function duplicateDefinition() {
+  const name = defStack[defStack.length - 1];
+  if (!name) return;
+  const wanted = promptName("Name for the copy:", `${name}_copy`);
+  if (!wanted) return;
+  const result = hierarchyEdit((doc) => duplicateSubcircuit(doc, name, wanted));
+  if (result.ok) flash(`copied ${name} as ${result.name} — place it from the Sub palette`);
+}
+
+function suggestDefName(ids) {
+  const base = String(ids[0] || "").replace(/[_0-9]+$/, "");
+  const root = /^[A-Za-z_][A-Za-z0-9_]*$/.test(base) ? base : "block";
+  let name = `${root}_block`;
+  let n = 2;
+  while (circuit?.subcircuits?.[name]) name = `${root}_block${n++}`;
+  return name;
+}
+
+// The way a flat drawing becomes a reusable part: select the components, name
+// the block, and the wires that crossed its edge turn into named ports.
+function encapsulateSelection() {
+  const ids = editor.selectedComponentIds();
+  if (!ids.length) {
+    showError("select the components to encapsulate first");
+    return;
+  }
+  const wanted = promptName(
+    `Encapsulate ${ids.length} component${ids.length > 1 ? "s" : ""} as subcircuit:`,
+    suggestDefName(ids)
+  );
+  if (!wanted) return;
+  const scope = defStack.length ? defStack[defStack.length - 1] : null;
+  const result = hierarchyEdit((doc) => encapsulate(doc, ids, wanted, { scope }));
+  if (result.ok) {
+    editor._clearSelection();
+    editor.selected = { kind: "component", id: result.instanceId };
+    editor.selection = new Set(["c:" + result.instanceId]);
+    editor.render();
+    showInspector(editor.selected);
+    editor.fitToContent();
+    flash(
+      `${wanted}: ports ${result.ports.in.join(", ")} | ${result.ports.out.join(", ")} — ` +
+        "double-click the instance to edit it"
+    );
+  }
+}
+
+function updateEncapsulateButton() {
+  const button = $("#encapsulate");
+  if (button) button.disabled = !editor?.selectedComponentIds().length;
+}
+
 // -- panels ---------------------------------------------------------------------
 
 function renderInputs(inputs) {
@@ -766,7 +864,11 @@ function showInspector(selection) {
   box.innerHTML = "";
 
   if (selection.kind === "component") {
-    const comp = circuit.components.find((c) => c.id === selection.id);
+    // Look in the scope the canvas is editing: while a definition is open its
+    // components live in circuit.subcircuits, not on the document itself, and
+    // without this the inspector stays empty inside a definition.
+    const scope = editor?.circuit || circuit;
+    const comp = scope.components.find((c) => c.id === selection.id);
     if (!comp) {
       box.hidden = true;
       return;
@@ -775,6 +877,46 @@ function showInspector(selection) {
     title.className = "inspector-title";
     title.textContent = comp.type;
     box.appendChild(title);
+
+    // A definition's ports *are* its input/output components, and the component
+    // id is the pin name that appears on every instance — so this field, not
+    // Label, is what names a port. Renaming rewrites the wires inside the
+    // definition and every instance wire elsewhere in the design.
+    if (isPort(comp)) {
+      const inDef = defStack.length > 0;
+      const portRow = document.createElement("label");
+      portRow.className = "inspector-row";
+      const portText = document.createElement("span");
+      portText.textContent = inDef ? "Port" : "Name";
+      const portInput = document.createElement("input");
+      portInput.type = "text";
+      portInput.value = comp.id;
+      portInput.title = inDef
+        ? "Port name — this is the pin name on every instance of the subcircuit"
+        : "Component name — how this pad is labelled in the waveform panel";
+      portInput.onchange = () => {
+        const wanted = portInput.value.trim();
+        if (!wanted || wanted === comp.id) {
+          portInput.value = comp.id;
+          return;
+        }
+        const oldId = comp.id;
+        const defName = defStack.length ? defStack[defStack.length - 1] : null;
+        const result = hierarchyEdit((doc) => renameComponent(doc, defName, oldId, wanted));
+        if (!result.ok) {
+          portInput.value = oldId; // rejected: put the truth back
+          return;
+        }
+        // The selection tracked the old id, which no longer exists; keep the
+        // same component selected so the inspector stays open on its new name.
+        editor.selected = { kind: "component", id: wanted };
+        editor.selection = new Set(["c:" + wanted]);
+        showInspector(editor.selected);
+        editor.render();
+      };
+      portRow.append(portText, portInput);
+      box.appendChild(portRow);
+    }
 
     const labelRow = document.createElement("label");
     labelRow.className = "inspector-row";
@@ -918,7 +1060,8 @@ function showInspector(selection) {
     del.onclick = () => editor.deleteSelected();
     box.appendChild(del);
   } else if (selection.kind === "wire") {
-    const wire = circuit.wires[selection.index];
+    // Index into the scope on the canvas, not the document (see above).
+    const wire = (editor?.circuit || circuit).wires[selection.index];
     const title = document.createElement("div");
     title.className = "inspector-title";
     title.textContent = wire
@@ -1329,7 +1472,32 @@ async function init() {
       $("#undo").disabled = !canUndo;
       $("#redo").disabled = !canRedo;
     },
-    onSelectionChange: updateAlignBar,
+    onSelectionChange: () => {
+      updateAlignBar();
+      updateEncapsulateButton();
+    },
+  });
+  // Whole-document view for undo and for hierarchy edits: while a definition is
+  // open the canvas edits an object *inside* `circuit`, so the editor needs the
+  // app to say where the document is and to re-point the canvas at it.
+  editor.setDocumentAccess({
+    get: () => {
+      if (defStack.length) {
+        circuit.subcircuits = circuit.subcircuits || {};
+        circuit.subcircuits[defStack[defStack.length - 1]] = editor.circuit;
+      }
+      return circuit;
+    },
+    restore: (document) => {
+      circuit = document;
+      const open = defStack[defStack.length - 1];
+      const target = open ? circuit.subcircuits?.[open] : circuit;
+      editor.setCircuit(target || circuit);
+      if (!target) defStack.pop(); // the definition was removed underneath us
+      renderSubPalette();
+      updateEncapsulateButton();
+      scheduleAutosave();
+    },
   });
   window.editor = editor; // for debugging and browser tests
   window.digisimDebug = () => ({
@@ -1355,6 +1523,9 @@ async function init() {
   $("#undo").onclick = () => editor.undo();
   $("#redo").onclick = () => editor.redo();
   $("#new-sub").onclick = newSubcircuit;
+  $("#encapsulate").onclick = encapsulateSelection;
+  $("#def-rename").onclick = renameDefinition;
+  $("#def-duplicate").onclick = duplicateDefinition;
   $("#gate-style").onclick = () => {
     editor.setGateStyle();
     updateGateStyleButton();

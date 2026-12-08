@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from digisim.circuit import Circuit
@@ -377,3 +378,63 @@ def test_alu_4bit_signed_overflow():
     assert snap["result.out"] == 0xF
     assert snap["lt.out"] is True
     assert snap["ovf.out"] is False
+
+
+def test_ripple_adder_4bit_adds_every_combination():
+    """The hierarchy example: four full-adder slices, each built from half adders."""
+    from digisim.hierarchy import def_ports
+
+    path = EXAMPLES / "ripple_adder_4bit.json"
+    data = json.loads(path.read_text())
+    # Named ports, in the order the ports are laid out top to bottom.
+    assert def_ports(data["subcircuits"]["half_adder"]) == (["A", "B"], ["SUM", "CARRY"])
+    assert def_ports(data["subcircuits"]["full_adder"]) == (
+        ["A", "B", "CIN"],
+        ["SUM", "COUT"],
+    )
+
+    circuit = Circuit.from_file(path)
+    sim = Simulation(circuit)
+    for a in range(16):
+        for b in range(16):
+            for cin in (0, 1):
+                circuit.set_input("a", a)
+                circuit.set_input("b", b)
+                circuit.set_input("cin", cin)
+                sim.settle()
+                snapshot = circuit.signal_snapshot()
+                total = a + b + cin
+                assert snapshot["s.out"] == total % 16, (a, b, cin)
+                assert snapshot["cout.out"] is bool(total // 16), (a, b, cin)
+
+
+def test_ripple_adder_slices_are_reused_not_copied():
+    """One definition, four instances: the point of the whole feature."""
+    path = EXAMPLES / "ripple_adder_4bit.json"
+    data = json.loads(path.read_text())
+    assert {c["def"] for c in data["components"] if c["type"] == "sub"} == {"full_adder"}
+    # The full adder is itself built from the half adder definition.
+    assert {c["def"] for c in data["subcircuits"]["full_adder"]["components"] if c["type"] == "sub"} == {
+        "half_adder"
+    }
+
+    circuit = Circuit.from_file(path)
+    sim = Simulation(circuit)
+    circuit.set_input("a", 1)
+    circuit.set_input("b", 1)
+    circuit.set_input("cin", 1)
+    sim.settle()
+    snapshot = circuit.signal_snapshot()
+    # Bit 0 computes 1+1+1: sum 1, carry 1. Instance-prefixed ids keep the
+    # slices' internals visible in the waveform panel.
+    assert snapshot["fa0/SUM.out"] is True
+    assert snapshot["fa0/COUT.out"] is True
+    # ...down to the gates two levels deep, inside a half adder inside a slice.
+    assert snapshot["fa0/ha1/xg.out"] is False  # A xor B == 0
+    assert snapshot["fa0/ha1/ag.out"] is True  # A and B == 1
+    # The carry ripples: bit 1 sees bit 0's carry, not Cin. A *driven* input
+    # port's component is dropped by flatten (the external driver is wired
+    # straight to the consumers), so the evidence is what the slice computes:
+    # 0 + 0 + carry-in 1 gives sum 1, which it could not do from Cin = 0.
+    assert snapshot["fa1/SUM.out"] is True
+    assert snapshot["fa1/COUT.out"] is False

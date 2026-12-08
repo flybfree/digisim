@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installGlobals, makeCanvas, makeElement } from "./dom-stub.js";
 import { Editor, pinsFor, pinWidthFor } from "../editor.js";
+import { renameComponent } from "../hierarchy.js";
 
 installGlobals();
 
@@ -259,4 +260,123 @@ test("render re-syncs a drawing surface left stale by a reflow", () => {
   ed.render();
   assert.equal(canvas.height, 200, "render must resize the surface to box x dpr");
   assert.equal(canvas.width, 900);
+});
+
+// -- whole-document history (hierarchy edits cross scope boundaries) ---------
+
+// A document plus an editor positioned *inside* the definition, the way
+// enterDefEdit leaves the app: the canvas edits the definition object, while
+// the document (with its other scopes) is owned by the app.
+function insideDefinition() {
+  const doc = {
+    name: "t",
+    components: [
+      comp("a", "input", 0, 0),
+      comp("u", "sub", 5, 0, { def: "d" }),
+      comp("q", "output", 10, 0),
+    ],
+    wires: [
+      { from: ["a", "out"], to: ["u", "P"] },
+      { from: ["u", "Y"], to: ["q", "in"] },
+    ],
+    subcircuits: {
+      d: {
+        components: [comp("P", "input", 0, 0), comp("Y", "output", 9, 0)],
+        wires: [{ from: ["P", "out"], to: ["Y", "in"] }],
+      },
+    },
+  };
+  const ed = makeEditor();
+  const app = { document: doc, open: "d" };
+  ed.setDocumentAccess({
+    get: () => {
+      if (app.open) app.document.subcircuits[app.open] = ed.circuit;
+      return app.document;
+    },
+    restore: (document) => {
+      app.document = document;
+      ed.setCircuit(app.open ? document.subcircuits[app.open] : document);
+    },
+  });
+  ed.setCircuit(doc.subcircuits.d);
+  return { ed, app, doc };
+}
+
+const pinsOf = (doc) => {
+  const def = doc.subcircuits.d;
+  return {
+    ports: def.components.map((c) => c.id),
+    instanceWires: doc.wires.map((w) => `${w.from.join(".")}->${w.to.join(".")}`),
+  };
+};
+
+test("a port rename is one undo step across every scope", () => {
+  const { ed, app } = insideDefinition();
+  const result = ed.applyDocumentEdit((doc) => renameComponent(doc, "d", "P", "PP"));
+  assert.equal(result.ok, true);
+  assert.deepEqual(pinsOf(app.document), {
+    ports: ["PP", "Y"],
+    instanceWires: ["a.out->u.PP", "u.Y->q.in"],
+  });
+
+  ed.undo();
+  assert.deepEqual(pinsOf(app.document), {
+    ports: ["P", "Y"],
+    instanceWires: ["a.out->u.P", "u.Y->q.in"],
+  });
+
+  ed.redo();
+  assert.deepEqual(pinsOf(app.document), {
+    ports: ["PP", "Y"],
+    instanceWires: ["a.out->u.PP", "u.Y->q.in"],
+  });
+});
+
+test("a rejected hierarchy edit changes nothing and is not undoable", () => {
+  const { ed, app } = insideDefinition();
+  const before = JSON.stringify(app.document);
+  const result = ed.applyDocumentEdit((doc) => renameComponent(doc, "d", "P", "Y"));
+  assert.equal(result.ok, false);
+  assert.match(result.error, /already used/);
+  assert.equal(JSON.stringify(app.document), before, "document untouched");
+  assert.equal(ed._undo.length, 0, "nothing on the undo stack");
+  ed.undo(); // must be a no-op, not a wipe
+  assert.equal(JSON.stringify(app.document), before);
+});
+
+test("undo inside a definition keeps the canvas on the definition", () => {
+  const { ed, app } = insideDefinition();
+  ed.applyDocumentEdit((doc) => renameComponent(doc, "d", "P", "PP"));
+  ed.undo();
+  assert.equal(ed.circuit, app.document.subcircuits.d, "still editing the definition");
+  assert.deepEqual(ed.circuit.components.map((c) => c.id), ["P", "Y"]);
+});
+
+test("ordinary edits are undoable while editing a definition too", () => {
+  const { ed, app } = insideDefinition();
+  const gate = comp("g", "and", 4, 4);
+  ed.snapshot();
+  ed.circuit.components.push(gate);
+  assert.equal(ed.circuit.components.length, 3);
+  ed.undo();
+  assert.equal(ed.circuit.components.length, 2);
+  assert.equal(app.document.subcircuits.d.components.length, 2);
+});
+
+test("sub instance pins follow the definition's port positions", () => {
+  const defs = {
+    d: {
+      components: [
+        comp("late", "input", 0, 9),
+        comp("B", "input", 0, 4),
+        comp("A", "input", 0, 0),
+        comp("Y", "output", 9, 0),
+      ],
+      wires: [],
+    },
+  };
+  assert.deepEqual(pinsFor({ type: "sub", def: "d" }, defs), {
+    in: ["A", "B", "late"],
+    out: ["Y"],
+  });
 });

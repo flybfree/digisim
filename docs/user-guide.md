@@ -65,6 +65,10 @@ pins. Unconnected inputs read low.
 - **Truth table** enumerates the circuit's 1-bit inputs (max 6; bus inputs
   hold their current value).
 - **New sub** creates a subcircuit definition and enters its editor.
+- **Encapsulate** (enabled with a selection) moves the selected components into a
+  new subcircuit, turns the wires crossing the boundary into named ports, and
+  leaves one instance behind. See
+  [Subcircuits](#subcircuits).
 - **Shapes / ANSI boxes** toggles the ANSI/IEEE Std 91 gate symbol style
   (distinctive shapes vs rectangles labelled `&`, `≥1`, `=1`, `1`); the
   choice is remembered.
@@ -93,9 +97,10 @@ pins. Unconnected inputs read low.
   only as many lanes as fit; **Fit rows** squeezes them all in. See
   [Waveforms](#waveforms).
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
-  4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU, 4-bit
+  4-bit register, 4-bit adder, full adder, 4-bit ripple adder (built from
+  subcircuits), DMUX router, 4-bit ALU, 4-bit
   comparator, barrel shifter, universal shift register, 7-segment decoder.
-  With a dozen of them the bar wraps to two rows, so it collapses: click
+  With thirteen of them the bar wraps to two rows, so it collapses: click
   **▸ Examples** (anywhere on the text, or press **Alt+E**) and it shrinks to a
   small pill, giving back about 30px of canvas — press **Fit** afterwards and
   the circuit is drawn larger into the reclaimed space. The collapsed list also
@@ -239,20 +244,64 @@ Worth knowing:
 
 ## Subcircuits
 
+Subcircuits are how a drawing becomes a design you can keep building on: build a
+part once, place it as many times as you like, and every instance follows the
+definition.
+
 A definition is an ordinary circuit whose `input`/`output` components are its
-pins (pin name = component id).
+pins. **The component's name is the port name** — what appears on every
+instance — so naming ports is the first thing to get right.
 
 1. **New sub** → name it → you're inside the definition's editor (blue
-   "Editing subcircuit" bar).
+   "Editing subcircuit" bar). Or select some components you have already drawn
+   and press **Encapsulate** (see below), which is usually faster.
 2. Add `Input` / `Output` components to define ports, wire up the logic.
-3. **Done** validates and returns to the top level; the definition now has a
+3. **Name the ports.** Select a port and type in the inspector's **Port** field.
+   **Label** is only the text drawn inside the definition; **Port** is the pin
+   name on every instance, and renaming it rewrites the wires inside the
+   definition *and* every wire attached to every instance anywhere in the design.
+   A name is `A–Z a–z 0–9 _`, starting with a letter or `_`, and must be unused
+   in that definition — a name that is already taken is refused, not renamed.
+4. **Arrange the ports to set the pin order.** Pins are ordered by where the
+   ports sit: top to bottom, then left to right. Drag a port up or down and the
+   pins on every instance follow. (Definitions with no coordinates at all, such
+   as hand-written JSON, fall back to alphabetical.)
+5. **Width** on a port makes it a bus port, drawn with a square pin marker. The
+   width has to match the net and whatever it meets inside — a 4-bit port
+   feeding a single-bit gate is refused with a width-mismatch error naming the
+   wire. Use `Split` / `Merge` to cross between a bus and individual bits, and
+   note that a *driven* input port simply hands its driver to the internals, so
+   there the driver's width is what counts.
+6. **Done** validates and returns to the top level; the definition now has a
    dashed button in the **Sub** palette.
-4. Place instances; **double-click** any instance (or inspector → **Edit
+7. Place instances; **double-click** any instance (or inspector → **Edit
    subcircuit**) to edit the definition again — all instances update.
-5. **Delete subcircuit** removes the definition and every instance.
+8. **Rename** and **Duplicate** are on the definition bar. Renaming updates every
+   instance; duplicating copies the definition (not its instances), which is the
+   quickest way to start a variant — a 4-bit slice from a 1-bit one. **Delete
+   subcircuit** removes the definition and every instance.
 
-Definitions may nest. Instance ports appear in waveforms/outputs as
-`instance.port`.
+**Encapsulate** turns a piece of a drawing into a reusable part. Marquee-select
+the components (Shift-click adds to the selection), press **Encapsulate** in the
+toolbar, name the block: the selected components move into a new definition, the
+wires that crossed the boundary become **ports named after the net that
+crosses** — so encapsulating the guts of a full adder gives you ports called
+`a`, `b`, `cin`, `sum` — and a single instance is left where they were. One net
+becomes one port however many places it fans out to, and new ports land on the
+block's edges at the height of the pin they serve, so the pins come out in a
+sensible order. Everything is still editable afterwards: rename the ports, drag
+them into the order you want. Encapsulating refuses to swallow the ports of the
+definition you are editing, since other instances are wired to those.
+
+Definitions may nest, to any depth: the **4-bit Ripple Adder** example is a half
+adder, a full adder built from two of them, and four full adder slices with the
+carry rippling between them — one definition each, no copied gates.
+
+Instance ports appear in waveforms and outputs as `instance.port`, and nested
+internals stay observable all the way down (`fa0/ha1/xg.out` is the XOR inside
+the half adder inside slice 0). Renaming a port is a **single undo step** that
+covers every scope at once, so `Ctrl+Z` inside a definition cannot leave an
+instance wired to a port that no longer exists.
 
 ## Keyboard summary
 

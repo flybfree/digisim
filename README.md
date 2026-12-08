@@ -129,6 +129,9 @@ Bundled examples:
 - **4-bit register** — D flip-flops loaded in parallel on a clock.
 - **4-bit adder** — bus adder with carry in and carry out.
 - **Full adder** — two half-adder subcircuits and a carry OR.
+- **4-bit ripple adder** — hierarchy end to end: four full-adder slices, each
+  defined once and built from half-adder definitions, with `Split`/`Merge`
+  carrying 4-bit buses in and out.
 - **DMUX router** — one 4-bit input steered to one of two outputs.
 - **4-bit ALU** — sixteen operations selected by a 4-bit `Sel` (logic,
   add/subtract and barrel shifts), with zero, carry, less-than and signed
@@ -237,12 +240,20 @@ are wired straight to the external driver, and output ports stay observable
 as `ha1/sum` in the outputs panel, signal overlays, waveforms and truth
 tables. Definitions may nest; cycles are rejected with a clear error.
 
-In the editor: **New subcircuit** creates a definition and drops you into it
-(add `Input`/`Output` components to define ports); its name then appears in
-the dashed **Sub** palette to place instances. Double-click an instance (or
-use the inspector's **Edit subcircuit**) to edit the definition — every
-instance updates. `Done` validates and applies; **Delete subcircuit** removes
-the definition and all instances.
+In the editor: **New sub** creates a definition and drops you into it; its name
+then appears in the dashed **Sub** palette to place instances. A port's name is
+its component id, so the inspector's **Port** field is what names an instance's
+pins — renaming one rewrites the wires inside the definition and every instance
+wire elsewhere, as one undo step. Pins are ordered by the ports' position, so
+dragging a port up or down reorders them on every instance. **Encapsulate**
+does the mechanical half: select components, name the block, and the wires
+crossing its edge become ports named after the net that crosses. **Rename** and
+**Duplicate** are on the definition bar. Double-click an instance (or use the
+inspector's **Edit subcircuit**) to edit the definition — every instance updates.
+`Done` validates and applies; **Delete subcircuit** removes the definition and
+all instances. The [4-bit Ripple Adder example](examples/ripple_adder_4bit.json)
+is built this way: one half-adder definition, one full-adder definition built
+from two of them, and four of those slices with the carry rippling between them.
 
 ### Undo / redo
 

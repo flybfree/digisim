@@ -2,7 +2,8 @@
 
 A circuit JSON may include ``"subcircuits": {name: {components, wires}}``.
 Definitions are ordinary circuits whose boundary is formed by ``input`` and
-``output`` components: their ids become the subcircuit's port names. A
+``output`` components: their ids become the subcircuit's port names, and their
+positions set the order of an instance's pins (see :func:`def_ports`). A
 component of type ``"sub"`` with a ``def`` field instantiates one, e.g.::
 
     { "id": "ha1", "type": "sub", "def": "half_adder" }
@@ -39,17 +40,36 @@ def has_hierarchy(data: dict) -> bool:
 
 
 def def_ports(def_data: dict) -> tuple[list[str], list[str]]:
-    """Port names of a definition: ids of its input/output components."""
-    inputs: list[str] = []
-    outputs: list[str] = []
+    """Port names of a definition: ids of its input/output components.
+
+    Ports are ordered by where they sit in the definition — top to bottom, then
+    left to right — rather than by the order they were written, so dragging a
+    port in the editor reorders the pins of every instance. The browser's
+    ``hierarchy.js:portsOf`` sorts identically; the two must agree, because the
+    canvas numbers pins in one order while wires reference them by name.
+
+    A definition cannot have two ports with the same name: they would be one
+    pin on every instance, and wires could not say which was meant.
+    """
+    ports: dict[str, list[dict]] = {"input": [], "output": []}
     for comp in def_data.get("components", []):
         if not isinstance(comp, dict):
             raise CircuitError("each component must be an object")
-        if comp.get("type") == "input":
-            inputs.append(comp.get("id"))
-        elif comp.get("type") == "output":
-            outputs.append(comp.get("id"))
-    return inputs, outputs
+        if comp.get("type") in ports:
+            ports[comp["type"]].append(comp)
+
+    def ordered(kind: str) -> list[str]:
+        names: list[str] = []
+        for comp in sorted(
+            ports[kind], key=lambda c: (c.get("y") or 0, c.get("x") or 0, str(c.get("id")))
+        ):
+            name = comp.get("id")
+            if name in names:
+                raise CircuitError(f"duplicate port {name!r} in subcircuit")
+            names.append(name)
+        return names
+
+    return ordered("input"), ordered("output")
 
 
 def _wire_endpoints(spec: dict) -> tuple[str, str, str, str]:

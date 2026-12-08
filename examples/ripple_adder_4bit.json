@@ -1,0 +1,88 @@
+{
+  "name": "4-bit Ripple Adder",
+  "comment": "Built up from parts: a half adder, a full adder made of two half adders, and four full adder slices with the carry rippling between them. Ports are named in the inspector; their top-to-bottom position sets the pin order on every instance.",
+  "subcircuits": {
+    "half_adder": {
+      "components": [
+        { "id": "A", "type": "input", "label": "A", "x": 0, "y": 0 },
+        { "id": "B", "type": "input", "label": "B", "x": 0, "y": 4 },
+        { "id": "xg", "type": "xor", "label": "XOR", "x": 5, "y": 0 },
+        { "id": "ag", "type": "and", "label": "AND", "x": 5, "y": 4 },
+        { "id": "SUM", "type": "output", "label": "SUM", "x": 11, "y": 0 },
+        { "id": "CARRY", "type": "output", "label": "CARRY", "x": 11, "y": 4 }
+      ],
+      "wires": [
+        { "from": ["A", "out"], "to": ["xg", "a"] },
+        { "from": ["B", "out"], "to": ["xg", "b"] },
+        { "from": ["A", "out"], "to": ["ag", "a"] },
+        { "from": ["B", "out"], "to": ["ag", "b"] },
+        { "from": ["xg", "out"], "to": ["SUM", "in"] },
+        { "from": ["ag", "out"], "to": ["CARRY", "in"] }
+      ]
+    },
+    "full_adder": {
+      "components": [
+        { "id": "A", "type": "input", "label": "A", "x": 0, "y": 0 },
+        { "id": "B", "type": "input", "label": "B", "x": 0, "y": 4 },
+        { "id": "CIN", "type": "input", "label": "CIN", "x": 0, "y": 8 },
+        { "id": "ha1", "type": "sub", "def": "half_adder", "label": "HA1", "x": 5, "y": 0 },
+        { "id": "ha2", "type": "sub", "def": "half_adder", "label": "HA2", "x": 11, "y": 2 },
+        { "id": "org", "type": "or", "label": "OR", "x": 11, "y": 8 },
+        { "id": "SUM", "type": "output", "label": "SUM", "x": 18, "y": 2 },
+        { "id": "COUT", "type": "output", "label": "COUT", "x": 18, "y": 8 }
+      ],
+      "wires": [
+        { "from": ["A", "out"], "to": ["ha1", "A"] },
+        { "from": ["B", "out"], "to": ["ha1", "B"] },
+        { "from": ["ha1", "SUM"], "to": ["ha2", "A"] },
+        { "from": ["CIN", "out"], "to": ["ha2", "B"] },
+        { "from": ["ha1", "CARRY"], "to": ["org", "a"] },
+        { "from": ["ha2", "CARRY"], "to": ["org", "b"] },
+        { "from": ["ha2", "SUM"], "to": ["SUM", "in"] },
+        { "from": ["org", "out"], "to": ["COUT", "in"] }
+      ]
+    }
+  },
+  "components": [
+    { "id": "a", "type": "input", "label": "A", "width": 4, "x": 0, "y": 2 },
+    { "id": "b", "type": "input", "label": "B", "width": 4, "x": 0, "y": 10 },
+    { "id": "cin", "type": "input", "label": "Cin", "x": 0, "y": 34 },
+    { "id": "sa", "type": "split", "label": "A bits", "bits": 4, "x": 5, "y": 1 },
+    { "id": "sb", "type": "split", "label": "B bits", "bits": 4, "x": 5, "y": 9 },
+    { "id": "fa0", "type": "sub", "def": "full_adder", "label": "bit 0", "x": 13, "y": 0 },
+    { "id": "fa1", "type": "sub", "def": "full_adder", "label": "bit 1", "x": 13, "y": 9 },
+    { "id": "fa2", "type": "sub", "def": "full_adder", "label": "bit 2", "x": 13, "y": 18 },
+    { "id": "fa3", "type": "sub", "def": "full_adder", "label": "bit 3", "x": 13, "y": 27 },
+    { "id": "ms", "type": "merge", "label": "Sum bus", "bits": 4, "x": 24, "y": 12 },
+    { "id": "s", "type": "output", "label": "S", "width": 4, "x": 29, "y": 12 },
+    { "id": "cout", "type": "output", "label": "Cout", "x": 29, "y": 30 }
+  ],
+  "wires": [
+    { "from": ["a", "out"], "to": ["sa", "in"] },
+    { "from": ["b", "out"], "to": ["sb", "in"] },
+
+    { "from": ["sa", "b0"], "to": ["fa0", "A"] },
+    { "from": ["sb", "b0"], "to": ["fa0", "B"] },
+    { "from": ["cin", "out"], "to": ["fa0", "CIN"] },
+
+    { "from": ["sa", "b1"], "to": ["fa1", "A"] },
+    { "from": ["sb", "b1"], "to": ["fa1", "B"] },
+    { "from": ["fa0", "COUT"], "to": ["fa1", "CIN"] },
+
+    { "from": ["sa", "b2"], "to": ["fa2", "A"] },
+    { "from": ["sb", "b2"], "to": ["fa2", "B"] },
+    { "from": ["fa1", "COUT"], "to": ["fa2", "CIN"] },
+
+    { "from": ["sa", "b3"], "to": ["fa3", "A"] },
+    { "from": ["sb", "b3"], "to": ["fa3", "B"] },
+    { "from": ["fa2", "COUT"], "to": ["fa3", "CIN"] },
+
+    { "from": ["fa0", "SUM"], "to": ["ms", "b0"] },
+    { "from": ["fa1", "SUM"], "to": ["ms", "b1"] },
+    { "from": ["fa2", "SUM"], "to": ["ms", "b2"] },
+    { "from": ["fa3", "SUM"], "to": ["ms", "b3"] },
+
+    { "from": ["ms", "out"], "to": ["s", "in"] },
+    { "from": ["fa3", "COUT"], "to": ["cout", "in"] }
+  ]
+}

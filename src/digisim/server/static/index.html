@@ -20,6 +20,13 @@
       <button id="undo" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
       <button id="redo" disabled title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
       <button id="new-sub" title="Create a new subcircuit definition">New sub</button>
+      <button
+        id="encapsulate"
+        title="Turn the selected components into a subcircuit, with a port for every wire that crosses the edge"
+        disabled
+      >
+        Encapsulate
+      </button>
       <button id="gate-style">Shapes</button>
       <button id="delays">Delays off</button>
       <label class="steps-label">Steps
@@ -44,8 +51,13 @@
     <span>Editing subcircuit:</span>
     <strong id="def-name"></strong>
     <button id="def-done">Done</button>
+    <button id="def-rename" title="Rename this subcircuit and all of its instances">Rename</button>
+    <button id="def-duplicate" title="Copy this definition, ports and all">Duplicate</button>
     <button id="def-delete" class="danger">Delete subcircuit</button>
-    <span class="hint">Add Input/Output components to define ports; double-click an instance to return.</span>
+    <span class="hint"
+      >Ports are the Input/Output components: set their name in the inspector, and
+      their top-to-bottom order sets the pin order on every instance.</span
+    >
   </div>
 
   <main>
