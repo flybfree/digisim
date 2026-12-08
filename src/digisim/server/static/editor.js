@@ -427,12 +427,32 @@ export class Editor {
   }
 
   resize() {
+    this._syncSurface();
+    this.render();
+  }
+
+  // Keep the drawing surface in step with the element's CSS box.
+  //
+  // The surface is sized in device pixels (CSS px x devicePixelRatio) and the
+  // context is scaled by the same factor, so all drawing stays in CSS px and
+  // lines up with toScreen/toWorld — which hit-testing depends on. Sizing it
+  // only on window "resize" is not enough: the canvas box also changes when
+  // panels reflow or a scrollbar appears, and a stale surface then stretches
+  // the drawing over the new box. Everything looks fine but is drawn at the
+  // wrong y, so clicks select the component above the one under the cursor.
+  // Checking on every render makes that class of bug impossible.
+  _syncSurface() {
     const dpr = window.devicePixelRatio || 1;
     const rect = this.canvas.getBoundingClientRect();
-    this.canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (this.canvas.width === w && this.canvas.height === h && this.dpr === dpr) {
+      return false;
+    }
+    this.canvas.width = w;
+    this.canvas.height = h;
     this.dpr = dpr;
-    this.render();
+    return true; // assigning width/height resets the context state
   }
 
   fitToContent() {
@@ -713,6 +733,13 @@ export class Editor {
     canvas.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
     canvas.addEventListener("dblclick", (e) => this._onDblClick(e));
     window.addEventListener("keydown", (e) => this._onKeyDown(e));
+    // The canvas box can change without a window resize (panels reflowing), so
+    // watch the element itself; _syncSurface() then re-sizes the backing store
+    // and the redraw replaces the stretched frame.
+    if (typeof ResizeObserver === "function") {
+      this._resizeObserver = new ResizeObserver(() => this.resize());
+      this._resizeObserver.observe(canvas);
+    }
     window.addEventListener("keyup", (e) => {
       if (e.key === " ") this._spaceDown = false;
     });
@@ -1075,6 +1102,7 @@ export class Editor {
 
   render() {
     const ctx = this.ctx;
+    this._syncSurface();
     const dpr = this.dpr || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const w = this.canvas.width / dpr;

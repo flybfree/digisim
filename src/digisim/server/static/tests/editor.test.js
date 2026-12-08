@@ -242,3 +242,21 @@ test("_overlayInsets is all-zero without a wrapper to measure", () => {
   const ed = makeEditor(tallCircuit());
   assert.deepEqual(ed._overlayInsets(), { top: 0, bottom: 0, left: 0, right: 0 });
 });
+
+test("render re-syncs a drawing surface left stale by a reflow", () => {
+  // The canvas box shrinking without a window "resize" event (panels reflowing,
+  // a scrollbar appearing) used to leave the backing store at its old size, so
+  // the context's dpr scale no longer matched the box: the drawing was
+  // stretched and clicks selected the component above the one under the cursor.
+  const canvas = makeCanvas({ width: 900, height: 400 });
+  const ed = new Editor(canvas, {});
+  ed.setCircuit(twoGates());
+  canvas.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: 900, bottom: 200, width: 900, height: 200, x: 0, y: 0,
+  });
+  canvas.clientHeight = 200;
+  assert.equal(canvas.height, 400, "surface starts out stale");
+  ed.render();
+  assert.equal(canvas.height, 200, "render must resize the surface to box x dpr");
+  assert.equal(canvas.width, 900);
+});
