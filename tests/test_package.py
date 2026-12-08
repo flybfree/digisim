@@ -327,6 +327,16 @@ def test_emit_survives_a_windowed_binary(monkeypatch):
     serve_module._emit("bad", err=True)
 
 
+def test_serve_starts_a_server_without_any_std_streams(monkeypatch):
+    """uvicorn's log setup needs real streams; a double-clicked ``.exe`` has none."""
+    monkeypatch.setattr(serve_module.sys, "stdout", None)
+    monkeypatch.setattr(serve_module.sys, "stderr", None)
+
+    info, _server = _serve_and_get(["--port", "0", "--no-browser"], "/api/info")
+
+    assert info["version"] == __version__
+
+
 def test_open_when_ready_is_silent_when_the_browser_opened(monkeypatch, capsys):
     monkeypatch.setattr(serve_module, "open_browser", lambda *a, **k: True)
     serve_module._open_when_ready("http://127.0.0.1:9/", "127.0.0.1", 9)

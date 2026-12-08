@@ -71,6 +71,19 @@ def _emit(message: str, *, err: bool = False) -> None:
         pass
 
 
+def _ensure_streams() -> None:
+    """Point missing stdout/stderr at the null device.
+
+    :func:`_emit` covers our own printing, but not libraries: uvicorn's log
+    setup calls ``sys.stdout.isatty()``, so in a windowed binary it dies with
+    "Unable to configure formatter 'default'" before the server starts.
+    """
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            # Left open on purpose: it lives as long as the process does.
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+
+
 def free_port(host: str = DEFAULT_HOST) -> int:
     """Ask the OS for an unused port by binding to 0 and reading it back.
 
@@ -222,6 +235,7 @@ def serve(
 
     from digisim.server.app import app
 
+    _ensure_streams()
     config = uvicorn.Config(app, host=host, port=port, log_level="info" if args.verbose else "warning")
     server = uvicorn.Server(config)
     if on_ready is not None:
