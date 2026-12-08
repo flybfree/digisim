@@ -6,8 +6,10 @@
 // them to the server; the editor never talks to the network itself.
 
 const GRID = 20; // world px per grid cell
-const PIN_HIT = 9; // screen px pin hit radius
+const PIN_HIT = 9; // screen px pin dot size reference
+const PIN_GRAB = 14; // screen px generous pin grab radius
 const WIRE_HIT = 6; // screen px wire hit tolerance
+const DRAG_THRESHOLD = 4; // screen px before a press becomes a drag
 
 export const PINS = {
   input: { in: [], out: ["out"] },
@@ -207,6 +209,9 @@ export class Editor {
     this.placingDef = null; // set when placing a sub instance
     this.selected = null; // {kind: "component", id} | {kind: "wire", index} | {kind: "multi"}
     this.selection = new Set(); // multi-select keys: "c:<id>" / "w:<index>"
+    this.wiring = null; // armed wire session: { from: pin } — click a pin, then click its mate
+    this._hoverPin = null; // pin under the cursor (idle hover feedback)
+    this._hoverCandidate = null; // compatible pin under the cursor while wiring
     this.drag = null;
     this.mouse = { x: 0, y: 0 };
     this._spaceDown = false; // Space held: drag pans instead of marquee
@@ -368,6 +373,7 @@ export class Editor {
     if (!this._undo.length) return;
     this._redo.push(this._cloneState());
     this.circuit = this._undo.pop();
+    this.wiring = null;
     this._clearSelection();
     this.onStateChange();
     this.render();
@@ -378,6 +384,7 @@ export class Editor {
     if (!this._redo.length) return;
     this._undo.push(this._cloneState());
     this.circuit = this._redo.pop();
+    this.wiring = null;
     this._clearSelection();
     this.onStateChange();
     this.render();
@@ -389,6 +396,7 @@ export class Editor {
   setCircuit(circuit) {
     const prev = this.selected;
     this.circuit = circuit;
+    this.wiring = null;
     const ids = new Set(circuit.components.map((c) => c.id));
     const wireCount = circuit.wires?.length ?? 0;
     this.selection = new Set(
@@ -565,11 +573,11 @@ export class Editor {
     return pins;
   }
 
-  _pinAt(wp) {
+  _pinAt(wp, { scale = 1 } = {}) {
     let best = null;
     let bestDist = Infinity;
     for (const p of this._allPins()) {
-      let threshold = PIN_HIT / this.camera.zoom;
+      let threshold = (PIN_GRAB * scale) / this.camera.zoom;
       // A shape gate's output pin is its bubble: let the whole circle hit.
       if (
         p.kind === "out" &&
@@ -590,6 +598,10 @@ export class Editor {
       }
     }
     return best;
+  }
+
+  _wireCompatible(a, b) {
+    return a.kind !== b.kind && a.comp.id !== b.comp.id;
   }
 
   _compAt(wp) {
@@ -667,7 +679,8 @@ export class Editor {
     const sp = this._screenPos(e);
     const wp = this.toWorld(sp.x, sp.y);
     if (e.button === 2) {
-      // Right click: cancel placement / deselect.
+      // Right click: cancel placement / pending wire / selection.
+      this.wiring = null;
       if (this.placingType) this.setPlacing(null);
       else {
         this._clearSelection();
@@ -719,9 +732,30 @@ export class Editor {
       return;
     }
 
+    // An armed wire session (pin previously clicked): finish, retarget, or
+    // cancel — before anything else gets a chance to eat the click.
+    if (this.wiring) {
+      const target = this._pinAt(wp, { scale: 1.6 });
+      if (target && this._wireCompatible(this.wiring.from, target)) {
+        if (this._addWire(this.wiring.from, target)) this.onStateChange();
+        this.wiring = null;
+        this.render();
+        return;
+      }
+      if (target && target.kind === this.wiring.from.kind && target.pin === this.wiring.from.pin && target.comp.id === this.wiring.from.comp.id) {
+        this.wiring = null; // clicked the same pin again: un-arm
+        this.render();
+        return;
+      }
+      this.wiring = null; // dismissed; the click now does its normal thing
+    }
+
     const pin = this._pinAt(wp);
     if (pin) {
-      this.drag = { mode: "wire", from: pin };
+      // Arm a wire session; also works as a classic press-drag-release.
+      this.wiring = { from: pin };
+      this.drag = { mode: "wire", from: pin, startScreen: sp };
+      this.render();
       return;
     }
 
@@ -735,6 +769,8 @@ export class Editor {
       }
       if (!this.selection.has(key)) this._setSingle({ kind: "component", id: comp.id });
       // Drag every selected component (group move; usually just one).
+      // A press that never passes the drag threshold is just a click: the
+      // component stays put, highlighted as the movable selection.
       this._preMove = this._cloneState();
       const offsets = new Map();
       const comps = this.selectedComponentIds()
@@ -743,7 +779,7 @@ export class Editor {
       for (const c of comps) {
         offsets.set(c.id, { x: wp.x - (c.x ?? 0) * GRID, y: wp.y - (c.y ?? 0) * GRID });
       }
-      this.drag = { mode: "move", comps, offsets, moved: false };
+      this.drag = { mode: "move", comps, offsets, startScreen: sp, armed: false, moved: false };
       this.render();
       return;
     }
@@ -764,16 +800,50 @@ export class Editor {
     const sp = this._screenPos(e);
     this.mouse = sp;
     if (!this.drag) {
+      // Idle hover: highlight pins, suggest cursors.
+      const wp = this.toWorld(sp.x, sp.y);
+      if (this.wiring) {
+        const t = this._pinAt(wp, { scale: 1.6 });
+        this._hoverCandidate =
+          t && this._wireCompatible(this.wiring.from, t) ? t : null;
+        this._hoverPin = null;
+        this.canvas.style.cursor = "crosshair";
+      } else {
+        this._hoverPin = this._pinAt(wp);
+        if (this._hoverPin) {
+          this.canvas.style.cursor = "crosshair";
+        } else {
+          const over = this._compAt(wp);
+          this.canvas.style.cursor =
+            over && this.selection.has("c:" + over.id) ? "move" : "default";
+        }
+      }
       this.render(); // cheap hover feedback (pins/ghost)
       return;
     }
+    this._hoverPin = null;
     const wp = this.toWorld(sp.x, sp.y);
+    if (this.drag.mode === "wire") {
+      const t = this._pinAt(wp, { scale: 1.6 });
+      this._hoverCandidate =
+        t && this._wireCompatible(this.drag.from, t) ? t : null;
+    } else {
+      this._hoverCandidate = null;
+    }
     if (this.drag.mode === "pan") {
       this.camera.x =
         this.drag.startCamera.x - (sp.x - this.drag.startScreen.x) / this.camera.zoom;
       this.camera.y =
         this.drag.startCamera.y - (sp.y - this.drag.startScreen.y) / this.camera.zoom;
     } else if (this.drag.mode === "move") {
+      if (!this.drag.armed) {
+        const dist = Math.hypot(
+          sp.x - this.drag.startScreen.x,
+          sp.y - this.drag.startScreen.y
+        );
+        if (dist < DRAG_THRESHOLD) return; // still a possible click, not a drag
+        this.drag.armed = true;
+      }
       for (const comp of this.drag.comps) {
         const off = this.drag.offsets.get(comp.id);
         if (!off) continue;
@@ -800,10 +870,18 @@ export class Editor {
     } else if (drag.mode === "wire") {
       const sp = this._screenPos(e);
       const wp = this.toWorld(sp.x, sp.y);
-      const target = this._pinAt(wp);
-      if (target && this._addWire(drag.from, target)) {
-        this.onStateChange();
+      const moved = Math.hypot(sp.x - drag.startScreen.x, sp.y - drag.startScreen.y);
+      if (moved >= DRAG_THRESHOLD) {
+        // Classic drag-release wiring; if the release missed, the session
+        // stays armed (dashed preview) so a following click can finish it.
+        const target = this._pinAt(wp, { scale: 1.6 });
+        if (target && this._addWire(drag.from, target)) {
+          this.wiring = null;
+          this.onStateChange();
+        }
       }
+      // A plain click on a pin leaves this.wiring armed: the pin now
+      // highlights and the next compatible pin click completes the wire.
     } else if (drag.mode === "marquee") {
       const sp = this._screenPos(e);
       const moved = Math.hypot(
@@ -900,6 +978,7 @@ export class Editor {
       this.deleteSelected();
     } else if (e.key === "Escape") {
       if (this.placingType) this.setPlacing(null);
+      this.wiring = null;
       this._clearSelection();
       this.render();
     }
@@ -917,8 +996,9 @@ export class Editor {
     ctx.fillRect(0, 0, w, h);
     this._drawGrid(w, h);
     this.circuit.wires.forEach((wire, i) => this._drawWire(wire, i));
-    if (this.drag && this.drag.mode === "wire") this._drawWirePreview();
     for (const comp of this.circuit.components) this._drawComponent(comp);
+    if (this.wiring) this._drawWiringState();
+    else if (this._hoverPin && !this.drag && !this.placingType) this._drawHoverPin();
     if (this.placingType) this._drawGhost();
     if (this.drag && this.drag.mode === "marquee") this._drawMarquee();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -986,10 +1066,38 @@ export class Editor {
     ctx.stroke();
   }
 
-  _drawWirePreview() {
+  _drawWiringState() {
     const ctx = this.ctx;
-    const s0 = this.toScreen(this.drag.from.pos);
+    const from = this.wiring.from;
+    const comp = this.circuit.components.find((c) => c.id === from.comp.id);
+    if (!comp) {
+      this.wiring = null;
+      return;
+    }
+    const pos = this.pinWorldPos(comp, from.kind, from.pin);
+    const s0 = this.toScreen(pos);
     const s1 = this.mouse;
+    // Glow every pin that can accept this wire.
+    for (const p of this._allPins()) {
+      if (!this._wireCompatible(from, p)) continue;
+      const ps = this.toScreen(p.pos);
+      const r = Math.max(5, PIN_GRAB * this.camera.zoom);
+      const hovered =
+        this._hoverCandidate &&
+        this._hoverCandidate.comp.id === p.comp.id &&
+        this._hoverCandidate.kind === p.kind &&
+        this._hoverCandidate.pin === p.pin;
+      ctx.beginPath();
+      ctx.arc(ps.x, ps.y, hovered ? r * 1.35 : r, 0, Math.PI * 2);
+      if (hovered) {
+        ctx.fillStyle = "rgba(66, 165, 245, 0.35)";
+        ctx.fill();
+      }
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = COLORS.selected;
+      ctx.stroke();
+    }
+    // Rubber line + armed source marker.
     ctx.beginPath();
     ctx.moveTo(s0.x, s0.y);
     ctx.lineTo(s1.x, s1.y);
@@ -998,6 +1106,27 @@ export class Editor {
     ctx.strokeStyle = COLORS.selected;
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(s0.x, s0.y, Math.max(6, PIN_GRAB * this.camera.zoom), 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(66, 165, 245, 0.3)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = COLORS.selected;
+    ctx.stroke();
+  }
+
+  _drawHoverPin() {
+    const ctx = this.ctx;
+    const p = this._pinAt(this.toWorld(this.mouse.x, this.mouse.y));
+    if (!p) return;
+    const ps = this.toScreen(p.pos);
+    ctx.beginPath();
+    ctx.arc(ps.x, ps.y, Math.max(5, PIN_GRAB * this.camera.zoom), 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(66, 165, 245, 0.18)";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = COLORS.selected;
+    ctx.stroke();
   }
 
   _drawComponent(comp) {
@@ -1020,6 +1149,18 @@ export class Editor {
       ctx.lineWidth = selected ? 2 : 1;
       ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
       ctx.stroke();
+    }
+    if (selected) {
+      // Glow halo: this component is the movable selection.
+      ctx.save();
+      ctx.shadowColor = "rgba(66, 165, 245, 0.9)";
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = COLORS.selected;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(s.x - 5, s.y - 5, sw + 10, sh + 10, 10);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // Label

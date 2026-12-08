@@ -9,17 +9,29 @@ the bottom.
 | Action | How |
 | --- | --- |
 | Place a component | Click a palette button, then click the canvas |
-| Wire pins | Drag from any pin dot to a pin dot on another component |
+| Wire pins | **Click a pin** — it lights up with a dashed lead and every compatible pin rings in blue; click one to connect. A classic pin-to-pin drag works too |
+| Move | **Click a component** — it glows to show it's the active selection; drag it to move (snaps to the grid). A click alone never moves anything |
 | Select | Click a component or wire |
 | Multi-select | Drag on empty canvas to draw a **marquee**; Shift+click toggles parts in/out of the set |
 | Group move | Drag any selected component — the whole selection moves together (one undo step) |
 | Align / distribute | With 2+ components selected, the floating **align bar** (top-left) aligns edges/centers; `↔`/`↕` distribute needs 3+ |
-| Move | Drag a component (snaps to the grid) |
 | Delete | Select + `Delete` / `Backspace`, or the inspector's **Delete** (works on the whole multi-selection) |
 | Pan | Space+drag or middle-button drag |
 | Zoom | Mouse wheel (20%–300%) |
-| Cancel placement | Right-click or `Esc` |
+| Cancel | Right-click or `Esc` — dismisses a pending wire first, then placement/selection |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`), or the toolbar buttons |
+
+### Wiring, step by step
+
+1. Click an **output** (on gates with a bubble, the whole bubble is the
+   target) — it highlights and a dashed lead follows the mouse.
+2. All pins that can accept the wire are ringed in blue.
+3. Click one of them: the wire snaps in. Click the same pin again, press
+   `Esc`, or right-click to cancel; click a *different* output to retarget
+   the lead.
+
+Pins are forgiving grab targets (~14 px radius), and a pin-to-pin drag that
+misses its target leaves the lead armed, so you can finish with a click.
 
 Signal state is drawn live: wires and pins turn **green** when high, **blue**
 ( thicker ) for nonzero buses; squares mark multi-bit pins, circles 1-bit
@@ -101,7 +113,7 @@ Definitions may nest. Instance ports appear in waveforms/outputs as
 | Key | Action |
 | --- | --- |
 | `Delete` / `Backspace` | delete selection (whole multi-selection) |
-| `Esc` | cancel placement / deselect |
+| `Esc` | dismiss pending wire / cancel placement / deselect |
 | `Space` (hold) | next canvas drag pans instead of marquee-selecting |
 | `Ctrl+Z` | undo |
 | `Ctrl+Shift+Z`, `Ctrl+Y` | redo |

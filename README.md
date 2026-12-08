@@ -42,8 +42,8 @@ Then open http://127.0.0.1:8000.
 | Action | How |
 | --- | --- |
 | Place a component | Click a palette button, then click the canvas |
-| Wire pins | Drag from any pin to a pin on another component |
-| Move / select | Drag a component; click to select |
+| Wire pins | **Click a pin** — it lights up and all connectable pins glow; click one to connect (or just drag pin-to-pin) |
+| Move / select | **Click a component** — it glows to show it's selected; drag it (or any selected part) to move |
 | Multi-select | Drag on empty canvas (marquee); Shift+click adds/removes; drag one selected part moves the whole group |
 | Pan / zoom canvas | Space+drag or middle-drag / mouse wheel |
 | Align / distribute | Align bar appears top-left with 2+ components selected; distribute needs 3 |
