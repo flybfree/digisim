@@ -189,6 +189,8 @@ box forms in both modes.
 - [x] Buses: multi-bit nets, merge/split, bus gates, adder, mux
 - [x] Hierarchy: subcircuits with instance flattening
 - [x] Undo/redo
+- [x] Autosave (localStorage), clipboard Copy/Paste JSON, dev cache-busting
+- [x] Frontend unit tests (`node --test`, no deps)
 
-Deferred: propagation delays, Verilog import, browser-side JS tests.
+Deferred: propagation delays, Verilog import.
 Full working backlog: [TODO.md](TODO.md).

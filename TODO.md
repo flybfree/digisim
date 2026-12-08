@@ -8,9 +8,11 @@
 - [ ] **Verilog import** — parse a useful subset (`assign`, gates,
       `always @(posedge)`) into circuit JSON; start with combinational-only
       modules
-- [ ] **Browser-side JS tests** — headless test runner for `editor.js` /
-      `waves.js` (geometry, hit-testing, symbol tracing) so UI logic stops
-      relying on manual browser checks
+- [x] **Browser-side JS tests** — dependency-free `node --test` suite under
+      `static/tests/` (pin defs/widths, geometry, hit-testing & capture circles,
+      wiring, selection/align, undo, `autoLayout`, autosave session, waveform
+      lanes); pure bits extracted to `layout.js`/`session.js`. Gestures/render
+      still verified manually (Playwright layer optional)
 
 ## Small fixes & polish
 

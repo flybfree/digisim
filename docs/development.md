@@ -21,6 +21,9 @@ src/digisim/
       app.js              # panels, palette, inspector, subcircuit flow, history wiring
       editor.js           # canvas editor + ANSI/IEEE 91 gate symbols
       waves.js            # waveform panel
+      layout.js           # pure auto-layout (SCC-condensed layering) — unit-tested
+      session.js          # autosave format + validation — unit-tested
+      tests/              # node --test suite (no deps): dom-stub.js + *.test.js
 examples/*.json           # bundled circuits (served by /api/examples)
 tests/                    # pytest: engine, buses, hierarchy, API (TestClient), CLI, examples
 docs/                     # this documentation
@@ -31,6 +34,7 @@ docs/                     # this documentation
 ```sh
 uv sync
 uv run pytest              # full suite (~75 tests, sub-second)
+node --test src/digisim/server/static/tests   # frontend unit tests (no deps)
 uv run uvicorn digisim.server.app:app --reload --port 8765
 ```
 
@@ -39,12 +43,34 @@ browser revalidates them on every load — an edited `editor.js` or
 `styles.css` appears on a **normal reload** (unchanged files come back as
 cheap `304`s via the built-in ETag). No hard-reload dance. Set
 `DIGISIM_CACHE_CONTROL="public, max-age=3600"` to opt into real caching when
-hosting digisim somewhere permanent. There is **no JS test framework**; UI
-changes are verified manually in the browser (open an example, exercise the
-feature, check the console is clean).
+hosting digisim somewhere permanent.
 
 `node --check src/digisim/server/static/*.js` catches JS syntax errors
 cheaply before loading the page.
+
+## Frontend tests (`node --test`)
+
+The `static/` logic is covered by a dependency-free suite using Node's built-in
+test runner — no npm install, no build step:
+
+```sh
+node --test src/digisim/server/static/tests   # or: node --test "<...>/tests/*.test.js"
+```
+
+- `editor.js` and `waves.js` are ES-module–exported and free of top-level DOM
+  access, so they import under Node directly; the pure bits (`autoLayout`, the
+  autosave format) live in `layout.js` / `session.js` for the same reason.
+- `tests/dom-stub.js` provides a tiny fake `window` / `document` / `localStorage`
+  and a recording 2D context (`makeCanvas` / `makeContext`) so `Editor` and
+  `WaveformView` can be constructed and driven without a browser.
+- Coverage: pin definitions and widths, geometry, pin hit-testing / capture
+  circles, wiring (`_addWire` direction, width mismatch, dedup), selection /
+  marquee / align, undo/redo, `autoLayout` (incl. latch collapsing), the
+  autosave session format, and waveform lane building.
+- **Gesture/rendering** (real mouse input, drawing) is still verified manually
+  in the browser — open an example, exercise the feature, check the console is
+  clean. The unit suite guards the logic; the browser is the source of truth for
+  feel. A thin Playwright layer can cover gestures later if wanted.
 
 ## Testing conventions
 
@@ -55,6 +81,9 @@ cheaply before loading the page.
   new examples must come with one.
 - API tests use `fastapi.testclient.TestClient` (needs `httpx2`, in the dev
   group).
+- Frontend logic is tested with `node --test` (no deps) in
+  `src/digisim/server/static/tests/` — see **Frontend tests** above. New pure
+  editor/layout/session helpers should come with a case there.
 
 ## Adding a component
 

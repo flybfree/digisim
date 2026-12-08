@@ -118,19 +118,29 @@ re-renders whatever the last response contained. Structural problems map to
   **align/distribute** operations, live values from the last response, and
   the ANSI/IEEE 91 symbol rendering (distinctive shapes
   and ANSI boxes share geometry with pin placement so wires land on curves).
-- **`app.js`** — palette, panels, inspector, example loading, the
-  **auto-layout** for circuits without coordinates (longest-path column
-  layering over the wire graph's *strongly connected components*, so latches
-  and other feedback loops stack vertically in one column instead of drifting
-  apart), the subcircuit definition-editing flow (edits a definition's body,
-  posts the parent), the **undo/redo history** (snapshot stacks in the
-  editor, pushed before every mutation; works inside subcircuit editing), and
-  **localStorage autosave** of the current circuit, its subcircuit defs, and
-  the open definition (debounced, best-effort) so a reload restores your work.
-  **Copy / Paste JSON** move a circuit to and from the clipboard (async
-  clipboard with an `execCommand` / paste-box fallback for non-secure origins).
+- **`app.js`** — palette, panels, inspector, example loading, the subcircuit
+  definition-editing flow (edits a definition's body, posts the parent), the
+  **undo/redo history** (snapshot stacks in the editor, pushed before every
+  mutation; works inside subcircuit editing), **localStorage autosave** of the
+  current circuit, its subcircuit defs, and the open definition (debounced,
+  best-effort) so a reload restores your work, and **Copy / Paste JSON** to and
+  from the clipboard (async clipboard with an `execCommand` / paste-box
+  fallback for non-secure origins). Auto-layout and the autosave format are
+  delegated to the two modules below.
+- **`layout.js`** — the **auto-layout** for circuits without coordinates
+  (longest-path column layering over the wire graph's *strongly connected
+  components*, so latches and other feedback loops stack in one column instead
+  of drifting apart). Pure / DOM-free.
+- **`session.js`** — the autosave key, version, and `serializeSession` /
+  `parseSession` (rejecting corrupt / wrong-version / malformed entries so a
+  bad save starts clean rather than crashing). Pure.
 - **`waves.js`** — digital lanes for 1-bit signals and value bars for buses;
   wheel-zoom / drag-pan.
+
+`editor.js`, `waves.js`, `layout.js`, and `session.js` are ES-module–exported
+and DOM-free at import, so a dependency-free **`node --test`** suite under
+`static/tests/` drives them directly (with a small fake canvas/`window`/
+`localStorage`); gestures and rendering are still verified in a real browser.
 
 The browser keeps the authoritative circuit; the server copy exists so the
 API/CLI can drive the same state.
