@@ -19,7 +19,7 @@ from digisim.waveforms import WaveformRecorder
 #: ``[tool.hatch.version]``, and the standalone executable prints it in its
 #: banner. Reading it from ``importlib.metadata`` instead would work in a venv
 #: and fail in a PyInstaller bundle, which typically ships no ``dist-info``.
-__version__ = "0.1.3"
+__version__ = "0.1.4"
 
 __all__ = [
     "Circuit",

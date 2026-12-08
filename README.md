@@ -29,13 +29,13 @@ inside. Nothing to install, no interpreter needed:
 | Linux x86-64 | `digisim-<version>-linux-x86_64` |
 | Windows x86-64 | `digisim-<version>-windows-x86_64.exe` |
 
-Double-click it, or start it in a terminal to see the address it chose:
+Double-click it, or start it in a terminal to see its address:
 
 ```sh
-./digisim-0.1.3-linux-x86_64
-# digisim 0.1.3 — http://127.0.0.1:41237/
+./digisim-0.1.4-linux-x86_64
+# digisim 0.1.4 — http://127.0.0.1:8737/
 #   examples: /tmp/_MEI00017b36eSWAaf/examples   (its own bundled copy)
-#   press Ctrl+C to stop
+#   press Ctrl+C, or Quit in the app, to stop
 ```
 
 It serves on port 8737 (another if that is busy) and opens your browser. Flags worth knowing:
@@ -56,7 +56,7 @@ sha256sum -c CHECKSUMS.txt                        # Linux
 ```
 
 ```powershell
-Get-FileHash .\digisim-0.1.3-windows-x86_64.exe   # Windows: compare the hash
+Get-FileHash .\digisim-0.1.4-windows-x86_64.exe   # Windows: compare the hash
 ```
 
 ### First run
