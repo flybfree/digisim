@@ -194,12 +194,65 @@ async function restoreSession() {
   return true;
 }
 
+// -- propagation delays (opt-in) ---------------------------------------------
+// Off by default: the engine then ignores every component's ``delay`` and
+// settles instantly, exactly as it always has. Turning it on makes a
+// component's output changes appear ``delay`` steps late, which is what makes
+// ripple timing and hazards visible. The preference survives a reload.
+
+const DELAYS_KEY = "digisim-delays";
+let delaysOn = false;
+try {
+  delaysOn = localStorage.getItem(DELAYS_KEY) === "1";
+} catch {
+  /* storage unavailable — start with delays off */
+}
+
+function setDelaysOn(on) {
+  delaysOn = !!on;
+  try {
+    localStorage.setItem(DELAYS_KEY, delaysOn ? "1" : "0");
+  } catch {
+    /* best-effort preference */
+  }
+  updateDelaysButton();
+}
+
+// Longest delay anywhere in the circuit, subcircuit bodies included: the
+// number of steps a run needs before the slowest output has settled.
+function maxDelayInCircuit() {
+  if (!circuit) return 0;
+  let max = 0;
+  const scan = (components) => {
+    for (const comp of components || []) {
+      if (comp.delay > max) max = comp.delay;
+    }
+  };
+  scan(circuit.components);
+  for (const def of Object.values(circuit.subcircuits || {})) {
+    scan(def.components);
+  }
+  return max;
+}
+
+function updateDelaysButton() {
+  const btn = $("#delays");
+  if (!btn) return;
+  btn.textContent = delaysOn ? "Delays on" : "Delays off";
+  btn.classList.toggle("on", delaysOn);
+  btn.title = delaysOn
+    ? "Outputs appear Delay steps after they change, so ripple timing and " +
+      "hazards show up in the waveform. Click to settle instantly."
+    : "Model each component's Delay in steps instead of settling instantly. " +
+      "Set a Delay on a component in the inspector.";
+}
+
 async function refresh() {
   try {
     const result = await api("/api/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ steps: 0 }),
+      body: JSON.stringify({ steps: 0, delays: delaysOn }),
     });
     editor.setSignals(result.signals);
     renderInputs(result.inputs);
@@ -210,12 +263,26 @@ async function refresh() {
   }
 }
 
-async function simulate(steps) {
+async function simulate(requestedSteps, extendForDelays = false) {
+  let steps = Number(requestedSteps) || 0;
+  if (delaysOn && extendForDelays) {
+    // An output only becomes visible once its gate's delay has elapsed, so a
+    // run shorter than the slowest delay would just show stale values.
+    const needed = maxDelayInCircuit() + 1;
+    if (steps < needed) {
+      steps = needed;
+      const field = $("#steps");
+      if (field) field.value = String(steps);
+      flash(
+        `delays on — ran ${steps} step${steps === 1 ? "" : "s"} so the slowest output could settle`
+      );
+    }
+  }
   try {
     const result = await api("/api/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ steps }),
+      body: JSON.stringify({ steps, delays: delaysOn }),
     });
     showError("");
     editor.setSignals(result.signals);
@@ -447,7 +514,7 @@ async function toggleInput(inputId, value) {
     const result = await api("/api/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ steps: 0, inputs: { [inputId]: value } }),
+      body: JSON.stringify({ steps: 0, inputs: { [inputId]: value }, delays: delaysOn }),
     });
     showError("");
     editor.setSignals(result.signals);
@@ -766,6 +833,34 @@ function showInspector(selection) {
       box.appendChild(row);
     }
 
+    // Propagation delay in steps. Only meaningful for something that computes
+    // an output from an input, so sources and the output pad are left out.
+    // Inert until the toolbar Delays toggle is on.
+    if (!["input", "constant", "clock", "output"].includes(comp.type)) {
+      const row = document.createElement("label");
+      row.className = "inspector-row";
+      const span = document.createElement("span");
+      span.textContent = "Delay";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.max = "64";
+      input.value = comp.delay ?? 0;
+      input.title =
+        "Steps before this component's output shows a change (0 = instant). " +
+        "Only applied while the toolbar Delays toggle is on.";
+      input.onchange = () => {
+        editor.snapshot();
+        const delay = Math.min(64, Math.max(0, Math.trunc(Number(input.value) || 0)));
+        if (delay) comp.delay = delay;
+        else delete comp.delay; // keep the saved JSON clean
+        input.value = String(delay);
+        persist();
+      };
+      row.append(span, input);
+      box.appendChild(row);
+    }
+
     if (comp.type === "clock") {
       const row = document.createElement("label");
       row.className = "inspector-row";
@@ -917,7 +1012,7 @@ async function init() {
   window.digisimClearSession = clearSession; // discard the autosave (for testing)
   waveView = new WaveformView($("#waveform"));
   buildPalette();
-  $("#run").onclick = () => simulate(Number($("#steps").value) || 0);
+  $("#run").onclick = () => simulate(Number($("#steps").value) || 0, true);
   $("#step").onclick = () => simulate(1);
   $("#reset").onclick = resetSim;
   $("#new").onclick = newCircuit;
@@ -929,6 +1024,16 @@ async function init() {
     updateGateStyleButton();
   };
   updateGateStyleButton();
+  $("#delays").onclick = () => {
+    setDelaysOn(!delaysOn);
+    if (delaysOn && maxDelayInCircuit() === 0) {
+      flash(
+        "delays on — nothing has a Delay yet, so nothing lags. Select a component and set one."
+      );
+    }
+    refresh(); // re-display the circuit under the newly chosen semantics
+  };
+  updateDelaysButton();
   for (const btn of document.querySelectorAll("#align-bar [data-align]")) {
     btn.onclick = () => editor.alignSelected(btn.dataset.align);
   }

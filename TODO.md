@@ -2,9 +2,12 @@
 
 ## Deferred features
 
-- [ ] **Propagation delays** — per-component `delay` in simulation steps so
-      hazards/ripple timing become visible (engine: schedule output updates
-      instead of instant settling; editor: delay field in the inspector)
+- [x] **Propagation delays** — per-component `delay` (steps), opt-in via
+      `Simulation(delays=True)` / `/api/simulate {delays}` / CLI `--delays` /
+      toolbar **Delays** toggle. Timed settle schedules output publications
+      instead of publishing instantly, so ripple staggers, hazards glitch and
+      delayed loops oscillate; off is the untouched instant path. Inspector
+      **Delay** field + `t+N` canvas badge
 - [ ] **Verilog import** — parse a useful subset (`assign`, gates,
       `always @(posedge)`) into circuit JSON; start with combinational-only
       modules

@@ -65,6 +65,10 @@ pins. Unconnected inputs read low.
 - **Shapes / ANSI boxes** toggles the ANSI/IEEE Std 91 gate symbol style
   (distinctive shapes vs rectangles labelled `&`, `≥1`, `=1`, `1`); the
   choice is remembered.
+- **Delays off / on** toggles **propagation delay** modelling (see
+  [Propagation delays](#propagation-delays)). Off is the default: the circuit
+  settles instantly and every component's **Delay** field is ignored. The
+  choice is remembered.
 - **Export** downloads the circuit as JSON; **Import** loads a file.
 - **Copy JSON** puts the current circuit on the clipboard as JSON; **Paste
   JSON** loads a circuit from the clipboard — or, when the clipboard is empty
@@ -97,6 +101,7 @@ Click a component to open the inspector. Available fields depend on type:
 | Value | `input`, `constant` |
 | Bits (1–32) | all bus components |
 | Period | `clock` |
+| Delay (0–64 steps) | anything that computes an output from an input |
 | Subcircuit + **Edit subcircuit** | sub instances |
 
 The Inputs panel lets you toggle primary inputs while simulating: checkboxes
@@ -110,6 +115,38 @@ Press **Run** to record. The waveform panel lists every output pin
 - Check/uncheck signals to show or hide their lanes.
 - Wheel to zoom time, drag to pan.
 - Bus lanes plot a value bar with `0x…` hex labels.
+
+## Propagation delays
+
+By default digisim settles in zero time: press **Run** and every gate's new
+value is already there. Give a component a **Delay** (steps) in the inspector —
+it then shows a `t+N` badge on canvas — and switch **Delays** on in the toolbar,
+and its outputs appear that many steps *after* they change.
+
+That unlocks the things instant settling hides:
+
+- **Ripple timing** — a ripple counter's bits stop moving in the same step and
+  stagger one after another, the way the real device does.
+- **Hazards** — a static-1 hazard on `Y = A·B + Ā·C` becomes a visible glitch
+  pulse while the two paths race each other.
+- **Ring oscillators** — a NOT wired back to its own input is a combinational
+  loop and raises *"circuit did not settle"*; with `Delay = 1` it toggles once
+  per step instead.
+
+Worth knowing:
+
+- **Run enough steps.** A delayed output only appears once its delay has
+  elapsed, so **Run** quietly extends the run to cover the slowest `Delay` in
+  the circuit (a toast says when it does). **Step** still advances exactly one.
+- **A pulse narrower than the delay never propagates**: if a signal changes and
+  comes back before the delay elapses, the change is cancelled — like a real
+  gate.
+- Off is not just "delays of 0": with the toggle off the engine takes its
+  original instant-settle path, so nothing about existing behaviour changes.
+- The **truth table** always settles instantly — it asks what the circuit
+  settles *to*, not when it gets there.
+- On the command line, `--delays` does the same thing:
+  `python -m digisim run circuit.json --steps 20 --delays --wave`.
 
 ## Subcircuits
 

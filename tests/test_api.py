@@ -199,3 +199,61 @@ def test_hierarchical_truth_table():
     ]
     # For A=B=Cin=1: Cout=1 S=1; HA1(1,1) -> sum 0 cout 1; HA2(0,1) -> cout 0 sum 1.
     assert data["rows"][-1] == [True, True, True, False, False, True]
+
+
+# -- opt-in propagation delays -------------------------------------------------
+
+DELAYED_CHAIN = {
+    "name": "chain",
+    "components": [
+        {"id": "i", "type": "input", "value": 0},
+        {"id": "g0", "type": "buff", "delay": 2},
+        {"id": "g1", "type": "buff", "delay": 2},
+        {"id": "o", "type": "output"},
+    ],
+    "wires": [
+        {"from": ["i", "out"], "to": ["g0", "a"]},
+        {"from": ["g0", "out"], "to": ["g1", "a"]},
+        {"from": ["g1", "out"], "to": ["o", "in"]},
+    ],
+}
+
+
+def _output_value(response, comp_id):
+    return {o["id"]: o["value"] for o in response.json()["outputs"]}[comp_id]
+
+
+def test_simulate_ignores_delays_unless_asked():
+    client.post("/api/circuit", json=DELAYED_CHAIN)
+    response = client.post("/api/simulate", json={"steps": 0, "inputs": {"i": 1}})
+    assert response.status_code == 200
+    assert response.json()["delays"] is False
+    assert _output_value(response, "o") is True  # instant settle
+
+
+def test_simulate_with_delays_lags_then_arrives():
+    client.post("/api/circuit", json=DELAYED_CHAIN)
+    response = client.post(
+        "/api/simulate", json={"steps": 0, "inputs": {"i": 1}, "delays": True}
+    )
+    assert response.json()["delays"] is True
+    assert _output_value(response, "o") is False  # four steps still to go
+
+    response = client.post("/api/simulate", json={"steps": 6, "delays": True})
+    assert _output_value(response, "o") is True
+
+    # The waveform records the staggered arrival, which is the whole point.
+    samples = {time: snapshot for time, snapshot in response.json()["waveform"]["samples"]}
+    assert samples[1]["g0.out"] is False
+    assert samples[2]["g0.out"] is True
+    assert samples[3]["g1.out"] is False
+    assert samples[4]["g1.out"] is True
+
+
+def test_delays_are_per_request():
+    client.post("/api/circuit", json=DELAYED_CHAIN)
+    client.post("/api/simulate", json={"steps": 0, "inputs": {"i": 1}, "delays": True})
+    # A later run that does not ask for delays is instant again.
+    response = client.post("/api/simulate", json={"steps": 0})
+    assert response.json()["delays"] is False
+    assert _output_value(response, "o") is True

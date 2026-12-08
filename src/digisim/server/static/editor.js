@@ -1300,6 +1300,14 @@ export class Editor {
         ctx.textAlign = "right";
         ctx.fillText(`${comp.bits}b`, s.x + sw - 4, s.y + 9 * this.camera.zoom);
       }
+      // Delay badge: the component's output lags this many steps when the
+      // toolbar Delays toggle is on (dim, because it is a setting, not a state).
+      if (comp.delay > 0 && this.camera.zoom > 0.6) {
+        ctx.fillStyle = COLORS.dim;
+        ctx.font = `${Math.max(8, 9 * this.camera.zoom)}px system-ui, sans-serif`;
+        ctx.textAlign = "right";
+        ctx.fillText(`t+${comp.delay}`, s.x + sw - 4, s.y + sh - 5 * this.camera.zoom);
+      }
     }
 
     // Pins

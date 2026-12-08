@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from digisim.cli import build_truth_table, main
@@ -66,3 +67,31 @@ def test_missing_file(capsys):
     code = main(["run", "does_not_exist.json"])
     assert code == 1
     assert "error:" in capsys.readouterr().err
+
+
+def test_delays_flag_is_opt_in(capsys, tmp_path):
+    chain = {
+        "name": "chain",
+        "components": [
+            {"id": "i", "type": "input", "value": 1},
+            {"id": "g", "type": "buff", "delay": 6},
+            {"id": "o", "type": "output"},
+        ],
+        "wires": [
+            {"from": ["i", "out"], "to": ["g", "a"]},
+            {"from": ["g", "out"], "to": ["o", "in"]},
+        ],
+    }
+    path = tmp_path / "chain.json"
+    path.write_text(json.dumps(chain))
+
+    main(["run", str(path), "--steps", "3"])
+    assert "o = 1" in capsys.readouterr().out  # instant: delay ignored
+
+    main(["run", str(path), "--steps", "3", "--delays", "--wave"])
+    out = capsys.readouterr().out
+    assert "o = 0" in out  # the change is still in flight
+    assert "time |" in out
+
+    main(["run", str(path), "--steps", "8", "--delays"])
+    assert "o = 1" in capsys.readouterr().out  # ...until the delay elapses

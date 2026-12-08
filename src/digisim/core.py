@@ -61,6 +61,10 @@ class Component:
     type: str = "component"
     input_pins: tuple[str, ...] = ()
     output_pins: tuple[str, ...] = ()
+    # Propagation delay in simulation steps. Only consulted when the
+    # simulation runs with ``delays=True``; 0 (the default) means "instant",
+    # i.e. exactly the behaviour every circuit has always had.
+    delay: int = 0
 
     def __init__(self, id: str, label: str | None = None) -> None:
         if not id:
@@ -102,6 +106,8 @@ class Component:
             data["x"] = self.x
         if self.y is not None:
             data["y"] = self.y
+        if self.delay:
+            data["delay"] = self.delay
         data.update(self._extra_json())
         return data
 

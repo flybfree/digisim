@@ -40,6 +40,22 @@ def _spec_value(spec: dict) -> int:
     return int(value)
 
 
+def _spec_delay(spec: dict) -> int:
+    """Read a component ``delay`` field: a non-negative count of steps.
+
+    Delays only take effect when the simulation is run with ``delays=True``;
+    the default of 0 keeps a component instant.
+    """
+    value = spec.get("delay", 0)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise CircuitError(
+            f"component delay must be an integer number of steps, got {value!r}"
+        )
+    if value < 0:
+        raise CircuitError(f"component delay must be >= 0, got {value}")
+    return value
+
+
 def build_component(spec: dict) -> Component:
     """Instantiate one component from a JSON spec dict."""
     if not isinstance(spec, dict):
@@ -71,6 +87,7 @@ def build_component(spec: dict) -> Component:
         comp.x = float(spec["x"])
     if spec.get("y") is not None:
         comp.y = float(spec["y"])
+    comp.delay = _spec_delay(spec)
     return comp
 
 

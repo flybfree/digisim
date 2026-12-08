@@ -55,6 +55,8 @@ header h1 { margin: 0; font-size: 1.15rem; }
 .palette-buttons { display: flex; gap: 0.3rem; flex-wrap: wrap; }
 
 .toolbar-right { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+/* Toolbar toggles (Delays) read as engaged when accent-tinted. */
+.toolbar-right button.on { color: var(--accent); border-color: var(--accent); }
 .steps-label { color: var(--dim); font-size: 0.85rem; }
 .steps-label input {
   width: 4.5rem;

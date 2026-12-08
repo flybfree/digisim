@@ -52,7 +52,8 @@ Then open http://127.0.0.1:8000.
 | Cancel | Right-click or `Esc` (dismisses a pending wire first, then placement/selection) |
 | Simulate | **Run** (N steps), **Step** (1 step), **Reset** |
 | Gate symbols | **Shapes** button toggles ANSI/IEEE Std 91 styles: distinctive shapes (D-AND, crescent OR, bubbled NOT…) ↔ ANSI boxes (`&`, `≥1`, `=1`) |
-| Inspect | Click a component: label, value, width/bits, clock period; **Truth table** |
+| Propagation delays | **Delays** button turns on per-component **Delay** (in steps) — ripple, hazards and ring oscillators become visible; off by default |
+| Inspect | Click a component: label, value, width/bits, clock period, delay; **Truth table** |
 | Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
@@ -64,7 +65,7 @@ Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
 | Endpoint | Method | Purpose |
 | --- | --- | --- |
 | `/api/circuit` | GET / POST | get / load+validate a circuit JSON |
-| `/api/simulate` | POST | `{steps, inputs?}` → outputs, signals, waveforms |
+| `/api/simulate` | POST | `{steps, inputs?, delays?}` → outputs, signals, waveforms |
 | `/api/reset` | POST | back to power-on state |
 | `/api/truth-table` | POST | enumerate inputs for combinational circuits |
 | `/api/examples` | GET | bundled example circuits |
@@ -92,7 +93,8 @@ bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`,
 `dmux` and hierarchy type `sub` (with a `def` field, see below).
 Flip-flops sample on a rising edge of their `C` pin; edges cascade within a
 step, so ripple (asynchronous) counters work. Combinational loops raise an
-oscillation error instead of hanging.
+oscillation error instead of hanging — unless something in the loop has a
+`delay`, which turns it into an oscillator (see below).
 
 ### Buses
 
@@ -180,6 +182,28 @@ Flip-flops show a small edge-trigger triangle at their `C` pin. The choice is
 remembered in `localStorage`; bus gates, adders, muxes and subcircuits keep
 box forms in both modes.
 
+### Propagation delays
+
+Any component may carry `"delay": N` — a non-negative count of **steps** it
+takes for its outputs to show a change. Delays are inert until asked for:
+`Simulation(circuit, delays=True)`, `"delays": true` on `/api/simulate`, the
+**Delays** button in the UI, or `--delays` on the CLI. With them off the engine
+takes its original run-to-fixed-point path and the field is ignored.
+
+```jsonc
+{ "id": "inv", "type": "not", "delay": 2 }
+```
+
+A zero-delay feedback loop is still an error, but a delayed one is a working
+**ring oscillator**; a chain of `delay: 1` gates lags one step per gate; a
+ripple counter's bits stagger instead of bunching into one step; and static
+hazards appear as glitch pulses in the waveform. A change that reverses itself
+before its delay elapses never publishes, so pulses narrower than the delay are
+filtered out — as they are by real gates.
+
+The **truth table** always settles instantly: it reports what the circuit
+settles to, not when it gets there.
+
 ## Roadmap
 
 - [x] Milestone 1: engine, CLI, examples, tests
@@ -191,6 +215,7 @@ box forms in both modes.
 - [x] Undo/redo
 - [x] Autosave (localStorage), clipboard Copy/Paste JSON, dev cache-busting
 - [x] Frontend unit tests (`node --test`, no deps)
+- [x] Opt-in propagation delays — hazards, ripple timing, ring oscillators
 
-Deferred: propagation delays, Verilog import.
+Deferred: Verilog import.
 Full working backlog: [TODO.md](TODO.md).

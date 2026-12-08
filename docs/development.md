@@ -10,7 +10,7 @@ src/digisim/
   sequential.py           # FlipFlop base + DFF/TFF/JKFF/SRFF
   buses.py                # merge/split, bitwise gates, adder, mux, dmux + BUS_TYPES
   circuit.py              # Circuit: graph indexes, validation, COMPONENT_TYPES, from_json/file
-  sim.py                  # Simulation: settle queue, clocked step + edge cascading, reset
+  sim.py                  # Simulation: settle queue, clocked step + edge cascading, opt-in delays, reset
   waveforms.py            # WaveformRecorder
   hierarchy.py            # subcircuit flattening (raises CircuitError)
   cli.py                  # `python -m digisim run …`, build_truth_table
@@ -77,6 +77,12 @@ node --test src/digisim/server/static/tests   # or: node --test "<...>/tests/*.t
 - Engine features get pytest coverage in the matching `tests/test_*.py`;
   wire up circuits with the `sim_for(components, wires)` helper in
   `tests/test_buses.py`.
+- Propagation delays are covered by `tests/test_delays.py`, which pins both
+  halves of the contract: with `delays=False` a component's `delay` is ignored
+  (the classic instant settle must not change), and with it on, per-gate lag,
+  ring oscillation, superseded-pulse filtering, FF state and hazards behave as
+  documented. `tests/test_api.py` covers the `/api/simulate` `delays` flag and
+  `tests/test_cli.py` the `--delays` switch.
 - Every bundled example has a behaviour test in `tests/test_examples.py` —
   new examples must come with one.
 - API tests use `fastapi.testclient.TestClient` (needs `httpx2`, in the dev

@@ -120,6 +120,11 @@ def main(argv: list[str] | None = None) -> int:
     run = sub.add_parser("run", help="simulate a circuit JSON file")
     run.add_argument("circuit", help="path to a circuit JSON file")
     run.add_argument("--steps", type=int, default=16, help="number of steps to simulate")
+    run.add_argument(
+        "--delays",
+        action="store_true",
+        help="honour each component's \"delay\" (in steps) instead of settling instantly",
+    )
     run.add_argument("--truth-table", action="store_true", help="print a truth table instead of stepping")
     run.add_argument("--wave", action="store_true", help="print a text waveform after stepping")
 
@@ -134,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         print(_format_table(circuit))
         return 0
 
-    sim = Simulation(circuit)
+    sim = Simulation(circuit, delays=args.delays)
     sim.run(args.steps)
     outputs = sorted(circuit.output_components, key=lambda c: c.id)
     if outputs:

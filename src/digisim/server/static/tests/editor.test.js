@@ -182,6 +182,8 @@ test("render() runs without throwing in both gate styles (wiring armed)", () => 
   ed.wiring = { from: findPin(ed, "n1", "out") };
   ed._hoverCandidate = cand;
   ed.mouse = { x: cand.pos.x, y: cand.pos.y };
+  // A delayed component takes the badge-drawing path too.
+  ed.circuit.components[0].delay = 3;
   for (const style of ["shapes", "boxes"]) {
     ed.gateStyle = style;
     ed.render(); // stub context records; must not throw

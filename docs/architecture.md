@@ -67,8 +67,38 @@ Event-driven settling, not per-tick evaluation of everything:
    `time += 1` (so samples carry pre-increment time, matching how clocks are
    evaluated).
 
-`reset()` clears FF states and output registers, zeroes time, clears history,
-re-settles — inputs keep their externally set values.
+`reset()` clears FF states and output registers, zeroes time, clears the
+recorder and any publication still waiting to become visible, then re-settles —
+inputs keep their externally set values.
+
+### Propagation delays (`delays=True`)
+
+`Simulation(circuit, delays=True)` swaps `settle()`'s body for a time-aware
+one (`_settle_timed`) while the instant path (`_settle_instant`) stays exactly
+as above — the flag is off by default everywhere, so nothing else changes.
+
+Each component has `delay: int = 0` steps. In the timed path a component whose
+`delay` is 0 behaves as before: publish now, reschedule dependents, so
+zero-delay combinational cones still reach a fixed point and a zero-delay loop
+still raises `OscillationError`. A component with `delay > 0` instead pushes the
+new value onto a heap of pending publications due at `time + delay`, leaving
+downstream reading the old value; the next settle that has reached that time
+publishes it and reschedules dependents. Consequences worth knowing:
+
+- a feedback loop that contains a delay *does* converge — it toggles once per
+  step, i.e. a ring oscillator;
+- `_scheduled[(comp, pin)]` records where a pin is headed, so a queued change
+  that has since been superseded is dropped when it comes due: a pulse narrower
+  than the delay never propagates;
+- `step()` publishes what is due at the new time before recording, which is
+  what turns a delay into a visible one-step-per-gate lag in the waveform;
+- flip-flops still latch in `on_edge()`; the delay applies to *publishing* `Q`,
+  so a delayed `Q` clocks the next stage later rather than corrupting state.
+
+`set_delays(enabled)` toggles mid-run and drops the in-flight queue; the next
+settle recomputes everything, so switching off lands on the instant state. The
+truth table deliberately never enables delays — it asks what the circuit
+settles to, not when.
 
 ### Flip-flops (`sequential.py`)
 
@@ -108,6 +138,10 @@ snapshot, waveform samples), which keeps the frontend stateless-ish: it just
 re-renders whatever the last response contained. Structural problems map to
 422, oscillation to 409.
 
+`/api/simulate` takes an optional `delays` flag, applied to the long-lived
+`Simulation` via `set_delays()` for that request; the response echoes the mode
+in `delays` so the UI can be truthful about what it ran.
+
 ## Frontend
 
 - **`editor.js`** — `Editor` class: camera (pan/zoom), grid hit-testing,
@@ -125,7 +159,10 @@ re-renders whatever the last response contained. Structural problems map to
   current circuit, its subcircuit defs, and the open definition (debounced,
   best-effort) so a reload restores your work, and **Copy / Paste JSON** to and
   from the clipboard (async clipboard with an `execCommand` / paste-box
-  fallback for non-secure origins). Auto-layout and the autosave format are
+  fallback for non-secure origins), and the toolbar **Delays** toggle — a
+  persisted preference sent as `delays` on every simulate call, which extends a
+  **Run** to cover the longest `delay` in the circuit so its outputs have
+  settled. Auto-layout and the autosave format are
   delegated to the two modules below.
 - **`layout.js`** — the **auto-layout** for circuits without coordinates
   (longest-path column layering over the wire graph's *strongly connected

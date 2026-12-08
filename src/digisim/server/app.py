@@ -66,6 +66,9 @@ class SimulateRequest(BaseModel):
     steps: int = Field(default=1, ge=0)
     # Accepts ints and booleans (bool is an int subclass; Input.set normalizes).
     inputs: dict[str, int] | None = None
+    # Model each component's ``delay`` (in steps) for this run. Off by default,
+    # which is exactly the classic instant-settle behaviour.
+    delays: bool = False
 
 
 def _json_value(value):
@@ -78,6 +81,9 @@ def _response(sim: Simulation) -> dict:
     return {
         "circuit_name": circuit.name,
         "time": sim.time,
+        # Echo the mode the run actually used, so the UI can be truthful about
+        # whether propagation delays were modelled.
+        "delays": sim.delays,
         "inputs": [
             {"id": c.id, "label": c.label, "value": c.value, "width": c.width}
             for c in circuit.input_components
@@ -129,6 +135,9 @@ def simulate(req: SimulateRequest) -> dict:
             state.circuit.set_input(comp_id, value)
         except CircuitError as exc:
             raise HTTPException(422, str(exc)) from exc
+    # Delays are per-request: switching modes drops any in-flight publication
+    # so the run starts from a clean, well-defined state.
+    state.sim.set_delays(req.delays)
     try:
         if req.steps > 0:
             state.sim.run(req.steps)
