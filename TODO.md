@@ -45,12 +45,25 @@
       scratch directory, publishes to a `v*` release
 - [ ] **macOS build** — needs a runner and an unsigned-binary note; the code is
       platform-neutral, the CI job is not
-- [ ] **Code signing** — unsigned Windows `.exe` draws SmartScreen warnings, and
-      macOS won't launch unsigned at all; needs a certificate decision first
+- [ ] **winget package** — free, and the only move that genuinely improves the
+      unsigned-Windows experience: SmartScreen reputation accrues with installs
+
 - [ ] **Icon and version metadata** for the Windows binary (`version_info` in the
       spec), plus an app icon for Linux `.desktop` entries
 - [ ] **Linux packaging** beyond the raw binary — AppImage / .deb, or a `digisim.desktop`
       launcher so it appears in the app menu
+
+### Decided against (it's a hobby project)
+
+- **Code signing.** Azure Artifact Signing is $9.99/month (individuals in the
+  US/Canada only, paid Azure subscription required, billing starts on signup) and
+  an OV certificate is ~$150–300/year with a hardware token or cloud HSM — and
+  neither removes the SmartScreen prompt, which is reputation-based, while EV no
+  longer bypasses it at all since 2024. Releases ship `CHECKSUMS.txt` (SHA-256,
+  computed by CI over the published bytes) and the README explains the first-run
+  prompt instead. Revisit only if unsigned downloads start costing users.
+- **macOS signing/notarization** — moot while there is no Mac build; the $99/yr
+  Apple Developer Program is worth it only once someone actually wants one.
 
 ## Small fixes & polish
 

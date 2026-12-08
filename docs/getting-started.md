@@ -13,6 +13,13 @@ single-file executable for Linux and Windows with everything inside.
 [Building standalone executables](development.md#building-standalone-executables)
 covers making your own.
 
+The executables are **not code-signed** — digisim is a hobby project and a
+certificate would not remove SmartScreen's first-run prompt anyway, since that
+tracks download reputation rather than the certificate. Expect *"Windows
+protected your PC"* and choose **More info → Run anyway**; `CHECKSUMS.txt`
+alongside the downloads is how you verify you have the real binary. See
+[First run](../README.md#first-run).
+
 ## Install
 
 ```sh

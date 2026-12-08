@@ -133,17 +133,45 @@ jobs:
             *) echo "refusing to publish a non-version tag: $TAG"; exit 1 ;;
           esac
           ls -l artifacts
+
+          # digisim ships unsigned: it is a hobby project, and a code signing
+          # certificate costs ~$120-300 a year without even removing the
+          # SmartScreen prompt, which depends on download reputation rather than
+          # the certificate. Integrity is still worth guaranteeing, so the
+          # release carries SHA-256 sums computed here, over the bytes about to
+          # be published, so anyone can check their download independently.
+          ( cd artifacts && sha256sum digisim-* > CHECKSUMS.txt )
+          cat artifacts/CHECKSUMS.txt
+
+          NOTES="$(mktemp)"
+          {
+            echo 'Downloaded from somewhere other than this page? Check it:'
+            echo
+            echo '```'
+            echo 'sha256sum -c CHECKSUMS.txt        # Linux'
+            echo 'Get-FileHash digisim-*            # Windows PowerShell'
+            echo '```'
+            echo
+            echo 'Windows shows "Windows protected your PC" on first run because'
+            echo 'the binary is unsigned. That is a reputation prompt, not a'
+            echo 'malware finding: More info -> Run anyway, and the README'
+            echo 'explains why it is not signed.'
+          } > "$NOTES"
+
+          ASSETS=(artifacts/digisim-* artifacts/CHECKSUMS.txt)
           # --repo is required: this job checks out nothing, so gh has no git
           # context to infer the repository from and fails with
           # "fatal: not a git repository" without it.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release $TAG already exists; refreshing its assets"
-            gh release upload "$TAG" artifacts/digisim-* --clobber --repo "$GITHUB_REPOSITORY"
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file "$NOTES" --repo "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" \
               --repo "$GITHUB_REPOSITORY" \
               --title "digisim $TAG" \
+              --notes-file "$NOTES" \
               --generate-notes \
-              artifacts/digisim-*
+              "${ASSETS[@]}"
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY"

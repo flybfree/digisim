@@ -45,6 +45,34 @@ When a download misbehaves, `GET /api/info` reports which files that copy
 actually found. Building the binaries is covered in
 [docs/development.md](docs/development.md#building-standalone-executables).
 
+### Verify what you downloaded
+
+Each release carries `CHECKSUMS.txt` with the SHA-256 of every binary, computed
+by CI over the bytes being published. Put it in the same directory as the
+downloads and check:
+
+```sh
+sha256sum -c CHECKSUMS.txt                        # Linux
+```
+
+```powershell
+Get-FileHash .\digisim-0.1.0-windows-x86_64.exe   # Windows: compare the hash
+```
+
+### First run
+
+**Windows.** digisim is not code-signed, so SmartScreen says *"Windows protected
+your PC"* the first time. Click **More info** → **Run anyway**. The prompt is
+about download reputation, not malware: a certificate costs roughly $120–300 a
+year (or $9.99/month through Azure Artifact Signing, which individuals can get
+only in the US and Canada) and would not remove this prompt, because SmartScreen
+trusts install history rather than the certificate. For a hobby project that
+money buys very little, so the binaries are unsigned and the checksum above is
+how you confirm you got the real file.
+
+**Linux.** `chmod +x` the file if your browser did not keep the executable bit,
+then run it.
+
 ## Documentation
 
 | Doc | Contents |
