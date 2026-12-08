@@ -180,9 +180,19 @@ def check(target: Path, *, expect_frozen: bool) -> list[str]:
 
 
 def _stop(process: subprocess.Popen) -> None:
+    """Stop the executable and anything it started.
+
+    A ``--onefile`` binary is two processes: a bootloader, which is what
+    ``Popen`` holds, and the server it spawns. On Windows ``terminate()`` ends
+    only the first and leaves the server running, so the whole tree is killed.
+    Elsewhere the bootloader passes the signal on.
+    """
     if process.poll() is not None:
         return
-    process.terminate()
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+    else:
+        process.terminate()
     try:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:  # pragma: no cover - hung child

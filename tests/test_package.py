@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -205,6 +206,24 @@ def test_smoke_fetches_every_ui_asset():
     static = ROOT / "src" / "digisim" / "server" / "static"
     on_disk = sorted(p.name for p in static.iterdir() if p.suffix in {".js", ".css", ".html"})
     assert sorted(_load_smoke().ASSETS) == on_disk
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows orphans the child")
+def test_smoke_stop_takes_the_whole_process_tree():
+    """A one-file binary's server is a child of the process smoke.py started."""
+    # The grandchild inherits the pipe, so it only closes once both are gone.
+    parent = (
+        "import subprocess, sys, time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        "print('started', flush=True)\n"
+        "time.sleep(30)\n"
+    )
+    process = subprocess.Popen([sys.executable, "-c", parent], stdout=subprocess.PIPE)
+    assert process.stdout.readline().strip() == b"started"
+
+    _load_smoke()._stop(process)
+
+    process.communicate(timeout=10)
 
 
 def test_smoke_requires_the_hierarchy_example():
