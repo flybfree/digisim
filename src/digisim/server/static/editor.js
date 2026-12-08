@@ -522,6 +522,19 @@ export class Editor {
       const onArc = (ax) => ax + 2 * (1 - t) * t * g.span * 0.22;
       x = g.isXor ? onArc(r.x) : onArc(g.sx);
     }
+    // Shape-mode gates with a complement bubble: the output pin — wire
+    // endpoint, drawn dot and hit target — belongs at the bubble, where
+    // the symbol's output actually is, not the bounding-box edge. The
+    // bubble's body-coloured fill visually covers the wire stub.
+    if (
+      kind === "out" &&
+      this.gateStyle === "shapes" &&
+      GATE_SHAPES.has(comp.type) &&
+      BUBBLED.has(comp.type)
+    ) {
+      const g = this._gateGeom(comp.type, r.x, r.y, r.w, r.h);
+      x = r.x + g.bw;
+    }
     return { x, y };
   }
 
@@ -553,12 +566,25 @@ export class Editor {
   }
 
   _pinAt(wp) {
-    const threshold = PIN_HIT / this.camera.zoom;
     let best = null;
-    let bestDist = threshold;
+    let bestDist = Infinity;
     for (const p of this._allPins()) {
+      let threshold = PIN_HIT / this.camera.zoom;
+      // A shape gate's output pin is its bubble: let the whole circle hit.
+      if (
+        p.kind === "out" &&
+        this.gateStyle === "shapes" &&
+        GATE_SHAPES.has(p.comp.type) &&
+        BUBBLED.has(p.comp.type)
+      ) {
+        const r = this.compRect(p.comp);
+        threshold = Math.max(
+          threshold,
+          this._gateGeom(p.comp.type, r.x, r.y, r.w, r.h).br * 2
+        );
+      }
       const d = Math.hypot(p.pos.x - wp.x, p.pos.y - wp.y);
-      if (d < bestDist) {
+      if (d < threshold && d < bestDist) {
         bestDist = d;
         best = p;
       }
