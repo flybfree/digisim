@@ -604,6 +604,24 @@ export class Editor {
     return a.kind !== b.kind && a.comp.id !== b.comp.id;
   }
 
+  // Nearest pin that could legally receive a wire from `from` — scanned
+  // independently of _pinAt so an incompatible pin next to a compatible
+  // one never blocks the magnet.
+  _nearestCompatiblePin(wp, from, scale = 1) {
+    const threshold = (PIN_GRAB * scale) / this.camera.zoom;
+    let best = null;
+    let bestDist = Infinity;
+    for (const p of this._allPins()) {
+      if (!this._wireCompatible(from, p)) continue;
+      const d = Math.hypot(p.pos.x - wp.x, p.pos.y - wp.y);
+      if (d < threshold && d < bestDist) {
+        bestDist = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
   _compAt(wp) {
     for (let i = this.circuit.components.length - 1; i >= 0; i--) {
       const r = this.compRect(this.circuit.components[i]);
@@ -736,13 +754,16 @@ export class Editor {
     // finish, retarget, or cancel it; press-drag anywhere keeps drawing
     // the lead — marquee/move never steal a wire in progress.
     if (this.wiring) {
-      const target = this._pinAt(wp, { scale: 1.6 });
-      if (target && this._wireCompatible(this.wiring.from, target)) {
-        if (this._addWire(this.wiring.from, target)) this.onStateChange();
+      // Magnet: anywhere near a pin that can receive this wire completes it.
+      const snap = this._nearestCompatiblePin(wp, this.wiring.from, 2.2);
+      if (snap) {
+        if (this._addWire(this.wiring.from, snap)) this.onStateChange();
         this.wiring = null;
+        this._hoverCandidate = null;
         this.render();
         return;
       }
+      const target = this._pinAt(wp, { scale: 2.2 });
       if (
         target &&
         target.kind === this.wiring.from.kind &&
@@ -835,11 +856,13 @@ export class Editor {
       // Idle hover: highlight pins, suggest cursors.
       const wp = this.toWorld(sp.x, sp.y);
       if (this.wiring) {
-        const t = this._pinAt(wp, { scale: 1.6 });
-        this._hoverCandidate =
-          t && this._wireCompatible(this.wiring.from, t) ? t : null;
+        this._hoverCandidate = this._nearestCompatiblePin(
+          wp,
+          this.wiring.from,
+          2.2
+        );
         this._hoverPin = null;
-        this.canvas.style.cursor = "crosshair";
+        this.canvas.style.cursor = this._hoverCandidate ? "copy" : "crosshair";
       } else {
         this._hoverPin = this._pinAt(wp);
         if (this._hoverPin) {
@@ -856,9 +879,7 @@ export class Editor {
     this._hoverPin = null;
     const wp = this.toWorld(sp.x, sp.y);
     if (this.drag.mode === "wire") {
-      const t = this._pinAt(wp, { scale: 1.6 });
-      this._hoverCandidate =
-        t && this._wireCompatible(this.drag.from, t) ? t : null;
+      this._hoverCandidate = this._nearestCompatiblePin(wp, this.drag.from, 2.2);
     } else {
       this._hoverCandidate = null;
     }
@@ -904,11 +925,14 @@ export class Editor {
       const wp = this.toWorld(sp.x, sp.y);
       const moved = Math.hypot(sp.x - drag.startScreen.x, sp.y - drag.startScreen.y);
       if (moved >= DRAG_THRESHOLD) {
-        // Classic drag-release wiring; if the release missed, the session
-        // stays armed (dashed preview) so a following click can finish it.
-        const target = this._pinAt(wp, { scale: 1.6 });
+        // Classic drag-release wiring; release anywhere near a compatible
+        // pin connects (the magnet already locked the lead onto it). A
+        // release that misses leaves the session armed so a following
+        // click can finish it.
+        const target = this._nearestCompatiblePin(wp, drag.from, 2.2);
         if (target && this._addWire(drag.from, target)) {
           this.wiring = null;
+          this._hoverCandidate = null;
           this.onStateChange();
         }
       } else if (drag.dismissOnClick) {
@@ -1111,7 +1135,9 @@ export class Editor {
     }
     const pos = this.pinWorldPos(comp, from.kind, from.pin);
     const s0 = this.toScreen(pos);
-    const s1 = this.mouse;
+    // Magnetic endpoint: lock the rubber line onto the candidate pin.
+    const cand = this._hoverCandidate;
+    const s1 = cand ? this.toScreen(cand.pos) : this.mouse;
     // Glow every pin that can accept this wire.
     for (const p of this._allPins()) {
       if (!this._wireCompatible(from, p)) continue;
