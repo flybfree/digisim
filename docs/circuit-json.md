@@ -64,7 +64,7 @@ Unconnected input pins read **low**.
 
 | `type` | Pins | Extra fields | Notes |
 | --- | --- | --- | --- |
-| `input` | out | `width` (int ≥ 1, default 1) | Primary input; the web Inputs panel or `POST /api/simulate`'s `inputs` map drive `id.out`. Width > 1 makes it a bus input |
+| `input` | out | `width` (int ≥ 1, default 1) | Primary input; the web Inputs panel (checkbox, or per-bit buttons plus a number for a bus) or `POST /api/simulate`'s `inputs` map drive `id.out`. Width > 1 makes it a bus input, and values are masked to `width` like a `constant` |
 | `constant` | out | `value` (int or bool, default 0), `width` | Always this value. Values are **masked to `width`**, so `value: 20` at `width: 4` reads 4, not an error |
 | `output` | in | `width` | Observable sink; appears in outputs panel / waveforms / truth table |
 | `clock` | out | `period` (int ≥ 2, default 2) | Square wave, starts low; high for the second half of each `period`-step cycle (`(time // (period//2)) % 2 == 1`) |

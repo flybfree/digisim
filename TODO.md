@@ -80,6 +80,9 @@
       scope for cross-scope edits
 - [x] Copy-able circuit JSON (toolbar **Copy JSON** / **Paste JSON** — share/
       paste circuits without a file round-trip, with a paste-box fallback)
+- [x] Bus inputs show their individual bits in the Inputs panel: one clickable
+      button per bit (MSB left) next to the numeric field, both kept in sync and
+      both showing the width-masked value the engine actually holds (32-bit safe)
 - [x] Save circuits to browser localStorage as autosave (survive a refresh —
       includes subcircuit defs + the open def; debounced, best-effort)
 - [x] Repo topics on GitHub: `simulator`, `digital-logic`, `fastapi`

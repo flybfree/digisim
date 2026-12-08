@@ -24,6 +24,9 @@ src/digisim/
       editor.js           # canvas editor + ANSI/IEEE 91 gate symbols
       waves.js            # waveform viewer: time zoom/pan, row zoom, fit-all-rows, hover
       layout.js           # pure auto-layout (SCC-condensed layering) + fitView — unit-tested
+      hierarchy.js        # pure subcircuit authoring: port order, rename, duplicate,
+                          #   encapsulate — unit-tested
+      bits.js             # pure bus-value maths for the Inputs panel bit toggles — unit-tested
       session.js          # localStorage formats + validation (session, panel,
                           #   examples bar, waveform rows) — unit-tested
       tests/              # node --test suite (no deps): dom-stub.js + *.test.js
@@ -70,17 +73,21 @@ node --test src/digisim/server/static/tests/*.test.js
 
 - `editor.js` and `waves.js` are ES-module–exported and free of top-level DOM
   access, so they import under Node directly; the pure bits (`autoLayout`, the
-  autosave format) live in `layout.js` / `session.js` for the same reason.
+  autosave format, the port/encapsulate operations, the bus bit maths) live in
+  `layout.js` / `session.js` / `hierarchy.js` / `bits.js` for the same reason.
 - `tests/dom-stub.js` provides a tiny fake `window` / `document` / `localStorage`
   and a recording 2D context (`makeCanvas` / `makeContext`) so `Editor` and
   `WaveformView` can be constructed and driven without a browser.
 - Coverage: pin definitions and widths, geometry, pin hit-testing / capture
   circles, wiring (`_addWire` direction, width mismatch, dedup), selection /
-  marquee / align, undo/redo, `autoLayout` (incl. latch collapsing), `fitView`
-  (zoom/inset/clamp maths), the localStorage formats (session, panel height,
-  examples-bar collapse, waveform row height — including the junk they reject),
-  and waveform lanes: row height clamping, fit-rows solving, the ask to grow the
-  panel, dense-mode gutter, and pointer-to-lane mapping.
+  marquee / align, undo/redo (including one whole-document step across scopes),
+  `autoLayout` (incl. latch collapsing), `fitView` (zoom/inset/clamp maths), the
+  localStorage formats (session, panel height, examples-bar collapse, waveform
+  row height — including the junk they reject), hierarchy authoring (port order
+  by position, rename/duplicate, encapsulate's port derivation), the bus bit
+  maths (masking, 32-bit toggles), and waveform lanes: row height clamping,
+  fit-rows solving, the ask to grow the panel, dense-mode gutter, and
+  pointer-to-lane mapping.
 - **Gesture/rendering** (real mouse input, drawing) is still verified manually
   in the browser — open an example, exercise the feature, check the console is
   clean. The unit suite guards the logic; the browser is the source of truth for

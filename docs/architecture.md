@@ -186,8 +186,9 @@ in `delays` so the UI can be truthful about what it ran.
   collapsible examples bar (`Alt+E`); the **Fit** button (`Shift+F`); and the
   waveform's row-height preference, including the hook that grows the panel when
   fitted rows cannot all fit. All chrome shortcuts sit in one keydown handler so
-  a key can never be claimed twice. Auto-layout, the preference formats and the
-  fit maths are delegated to the two modules below.
+  a key can never be claimed twice. Auto-layout, the preference formats, the bus
+  bit maths and the hierarchy authoring operations are delegated to the pure
+  modules below.
 - **`layout.js`** — the **auto-layout** for circuits without coordinates
   (longest-path column layering over the wire graph's *strongly connected
   components*, so latches and other feedback loops stack in one column instead
@@ -202,6 +203,19 @@ in `delays` so the UI can be truthful about what it ran.
   **examples bar**, and the **waveform** row height and fitted flag. Every
   parser returns `null` for corrupt, wrong-version or malformed data so the UI
   falls back to its shipped default rather than trusting `localStorage`. Pure.
+- **`hierarchy.js`** — the **subcircuit authoring** operations the inspector and
+  toolbar call: the port order an instance's pins follow (position, then name —
+  the same sort as `hierarchy.py:def_ports`, so the canvas and the server agree),
+  port and definition **rename** (rewiring every scope), **duplicate**, and
+  **encapsulate** (a selection becomes a definition, its crossing wires becoming
+  ports named after the net that crosses). Each validates before mutating, so a
+  rejected name leaves the circuit untouched. Pure.
+- **`bits.js`** — the bus-value maths behind the Inputs panel's per-bit toggles:
+  `busBits` / `bitLabels` for the MSB-first display, `toggleBit` for a click, and
+  the mask that keeps the row honest about the width-clipped value the engine
+  holds. Deliberately arithmetic rather than JavaScript's `<<`/`^`, which convert
+  to a *signed 32-bit* integer and would misbehave on the top bit of a 32-bit
+  bus. Pure.
 - **`waves.js`** — `WaveformView`: digital lanes for 1-bit signals and value
   bars for buses, wheel-zoom and drag-pan over time, and **row** height as a
   separate axis — `Ctrl+wheel` zooms rows, `fitRows()` solves row height so
@@ -211,10 +225,11 @@ in `delays` so the UI can be truthful about what it ran.
   is assigned by `app.js` rather than guessed, and both the available height and
   the overflow are measured from the DOM instead of estimated.
 
-`editor.js`, `waves.js`, `layout.js`, and `session.js` are ES-module–exported
-and DOM-free at import, so a dependency-free **`node --test`** suite under
-`static/tests/` drives them directly (with a small fake canvas/`window`/
-`localStorage`); gestures and rendering are still verified in a real browser.
+`editor.js`, `waves.js`, `layout.js`, `session.js`, `hierarchy.js`, and `bits.js`
+are ES-module–exported and DOM-free at import, so a dependency-free
+**`node --test`** suite under `static/tests/` drives them directly (with a small
+fake canvas/`window`/`localStorage`); gestures and rendering are still verified
+in a real browser.
 
 The browser keeps the authoritative circuit; the server copy exists so the
 API/CLI can drive the same state.

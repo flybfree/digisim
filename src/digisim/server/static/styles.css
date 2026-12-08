@@ -383,6 +383,33 @@ th { color: var(--dim); font-weight: 600; }
   padding: 0.2rem 0.4rem;
 }
 
+/* Individual bit toggles for a bus input, MSB on the left. Small squares with
+   no padding so a wide bus still fits the narrow Outputs column — they wrap
+   onto further lines instead of pushing the numeric field out of view. */
+.bits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  flex: 1 1 auto;
+}
+
+.bit {
+  width: 1.2rem;
+  padding: 0.1rem 0;
+  border-radius: 4px;
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  line-height: 1.3;
+  color: var(--low);
+}
+
+.bit-on {
+  color: var(--high);
+  border-color: color-mix(in srgb, var(--high) 60%, var(--border));
+  background: color-mix(in srgb, var(--high) 14%, var(--panel));
+}
+
 .section-head { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; }
 .tab {
   font-size: 0.75rem;

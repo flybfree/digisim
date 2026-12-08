@@ -160,6 +160,23 @@ outputs on the right, and feedback pairs — latches and other loops — stacked
 vertically in one column so they stay together. Drag anything afterwards to
 arrange freely; explicit coordinates are always respected.
 
+## Driving inputs
+
+The **Outputs** panel lists every `Input` component above the output table.
+
+- **1-bit input** — a checkbox.
+- **Bus input** — one button per bit, MSB on the left, plus the numeric field.
+  Click a `0` to make it a `1` and back again; the number follows, and typing a
+  number re-lights the bits. A bit reads `bit 3 (place value 8) — high, click to
+  toggle` on hover, and what is shown is the value the engine actually holds:
+  the simulator masks an input to its width, so typing `20` into a 4-bit input
+  settles at `4` (`0100`) and the row says so instead of showing `20`.
+  Buses up to 32 bits are supported; the bit squares wrap inside the panel.
+  A focused bit toggles with `Space`, and stays focused while you flip it.
+
+Everything else in the row updates too: the canvas ghost of the input, the
+outputs, and the waveform traces.
+
 ## Inspecting a component
 
 Click a component to open the inspector. Available fields depend on type:
@@ -173,9 +190,6 @@ Click a component to open the inspector. Available fields depend on type:
 | Period | `clock` |
 | Delay (0–64 steps) | anything that computes an output from an input |
 | Subcircuit + **Edit subcircuit** | sub instances |
-
-The Inputs panel lets you toggle primary inputs while simulating: checkboxes
-for 1-bit, number fields for buses (accept decimal).
 
 ## Waveforms
 

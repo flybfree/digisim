@@ -70,8 +70,9 @@ browser. Use `uv run uvicorn digisim.server.app:app --port 8000` when you want a
 fixed address, or `digisim serve --no-browser` where there is no browser. Then:
 
 1. Click an example, e.g. `full_adder` — the schematic loads on the canvas.
-2. Toggle inputs in the **Outputs** panel; wires and pins recolor live
-   (green = high, blue = nonzero bus).
+2. Toggle inputs in the **Outputs** panel — a checkbox for a 1-bit input, a
+   clickable button per bit (plus a number field) for a bus; wires and pins
+   recolor live (green = high, blue = nonzero bus).
 3. Press **Run** to advance the simulation and watch the waveform panel.
 4. Click any component to open the inspector (label, value, width, …).
 5. Place parts from the palette (Sources / Gates / Memory / Bus / Sub), drag

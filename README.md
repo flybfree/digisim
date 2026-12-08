@@ -116,6 +116,7 @@ uv run uvicorn digisim.server.app:app --port 8000
 | Gate symbols | **Shapes** button toggles ANSI/IEEE Std 91 styles: distinctive shapes (D-AND, crescent OR, bubbled NOT…) ↔ ANSI boxes (`&`, `≥1`, `=1`) |
 | Propagation delays | **Delays** button turns on per-component **Delay** (in steps) — ripple, hazards and ring oscillators become visible; off by default |
 | Inspect | Click a component: label, value, width/bits, clock period, delay; **Truth table** |
+| Drive inputs | Outputs panel: checkbox for a 1-bit input; for a bus, **click the individual bit buttons** (MSB left) or type the number — the two stay in sync, and bits show the value the engine holds after masking to the width |
 | Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values. Drag the strip above it, or **Alt+W**, to grow the panel |
 | See every trace | **Fit rows** in the waveform header squeezes all traces into the panel, growing it if needed; **Ctrl+wheel** zooms rows, and **hovering** names the trace when rows are too short to carry labels |
@@ -206,9 +207,11 @@ rejected:
 ```
 
 In the editor, bus pins are drawn as squares and bus wires are thick blue; the
-inspector exposes **Width**/**Bits**. In waveforms, bus lanes plot the value
-with hex labels. Truth tables enumerate 1-bit inputs and hold bus inputs at
-their current value; bus outputs render as `15 (0xf)`.
+inspector exposes **Width**/**Bits**. A bus `input` gets a row of clickable bit
+buttons in the Outputs panel — one per bit, MSB left, alongside the numeric
+field — so `1001` is four clicks rather than a typed `9`. In waveforms, bus
+lanes plot the value with hex labels. Truth tables enumerate 1-bit inputs and
+hold bus inputs at their current value; bus outputs render as `15 (0xf)`.
 
 ### Subcircuits (hierarchy)
 

@@ -34,7 +34,17 @@ from digisim.serve import free_port  # noqa: E402
 
 #: Static assets fetched by the browser, not by Python. Each one is in the bundle
 #: only because digisim.spec says so, so each is worth a request.
-ASSETS = ("index.html", "styles.css", "app.js", "editor.js", "waves.js", "session.js", "layout.js", "hierarchy.js")
+ASSETS = (
+    "index.html",
+    "styles.css",
+    "app.js",
+    "editor.js",
+    "waves.js",
+    "session.js",
+    "layout.js",
+    "hierarchy.js",
+    "bits.js",
+)
 #: The examples the Examples bar is useless without.
 EXPECTED_EXAMPLES = ("half_adder", "alu_4bit", "ripple_counter", "ripple_adder_4bit")
 STARTUP_TIMEOUT = 90.0  # a --onefile binary unpacks itself on first launch

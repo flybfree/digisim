@@ -3,6 +3,7 @@
 import { Editor } from "./editor.js";
 import { WaveformView } from "./waves.js";
 import { autoLayout } from "./layout.js";
+import { busBits, bitLabels, bitWidth, maxValue, toggleBit } from "./bits.js";
 import {
   duplicateSubcircuit,
   encapsulate,
@@ -591,6 +592,12 @@ function updateEncapsulateButton() {
 
 function renderInputs(inputs) {
   const box = $("#inputs");
+  // Rebuilt wholesale on every simulation, so hold the place of a focused bit
+  // button or numeric field: keyboard users must be able to tab to a bit and
+  // flip it with Space repeatedly.
+  const focusKey = box.contains(document.activeElement)
+    ? document.activeElement.dataset.focusKey
+    : null;
   box.innerHTML = "";
   if (!inputs.length) {
     box.className = "placeholder";
@@ -605,27 +612,83 @@ function renderInputs(inputs) {
     label.textContent = input.label;
     let control;
     if ((input.width ?? 1) > 1) {
-      control = document.createElement("input");
-      control.type = "number";
-      control.min = "0";
-      control.value = input.value;
-      control.className = "bus-value";
-      control.onchange = () => toggleInput(input.id, Number(control.value) || 0);
+      // Bus: individual bit buttons plus the numeric field. Bits read MSB on the
+      // left, the way a binary number is written, so the row matches the split
+      // pins of a Split component and the b3..b0 labels in waveforms.
+      row.append(label, makeBits(input), makeBusValue(input));
     } else {
       control = document.createElement("input");
       control.type = "checkbox";
       control.checked = Boolean(input.value);
       control.onchange = () => toggleInput(input.id, control.checked);
+      row.append(label, control);
     }
-    row.append(label, control);
     box.appendChild(row);
+  }
+  if (focusKey) {
+    // Compared in JS rather than through a selector: component ids come from
+    // imported JSON and are not restricted to identifier characters.
+    const next = [...box.querySelectorAll("[data-focus-key]")].find(
+      (el) => el.dataset.focusKey === focusKey,
+    );
+    next?.focus();
   }
 }
 
+// One clickable button per bit, MSB first. Values are masked to the width
+// before drawing (bits.js), so what is displayed is what the engine holds.
+function makeBits(input) {
+  const width = bitWidth(input.width);
+  const bits = busBits(input.value, width);
+  const labels = bitLabels(width);
+  const group = document.createElement("div");
+  group.className = "bits";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", `${input.label} bits`);
+  bits.forEach((on, position) => {
+    const index = labels[position];
+    const bit = document.createElement("button");
+    bit.type = "button";
+    bit.className = `bit${on ? " bit-on" : ""}`;
+    bit.textContent = String(on);
+    bit.dataset.focusKey = `${input.id}#bit${index}`;
+    bit.title = `bit ${index} (place value ${2 ** index}) — ${on ? "high" : "low"}, click to toggle`;
+    bit.onclick = () => toggleInputBit(input.id, index, width);
+    group.appendChild(bit);
+  });
+  return group;
+}
+
+// Toggles read the live local value rather than the one this row was rendered
+// from: the row is only refreshed when the simulation answers, so a second
+// click made before that answer lands must still see the first click.
+async function toggleInputBit(inputId, index, width) {
+  const scope = editor?.circuit ?? circuit;
+  const comp = scope?.components?.find((c) => c.id === inputId);
+  await toggleInput(inputId, toggleBit(comp ? comp.value : 0, index, width));
+}
+
+function makeBusValue(input) {
+  const control = document.createElement("input");
+  control.type = "number";
+  control.min = "0";
+  control.max = String(maxValue(input.width));
+  control.value = input.value;
+  control.className = "bus-value";
+  control.dataset.focusKey = `${input.id}#value`;
+  control.title = `${bitWidth(input.width)}-bit value, 0–${maxValue(input.width)}`;
+  control.onchange = () => toggleInput(input.id, Number(control.value) || 0);
+  return control;
+}
+
 async function toggleInput(inputId, value) {
-  // Update the local circuit too so the editor ghost/state stays in sync.
-  const comp = circuit.components.find((c) => c.id === inputId);
-  if (comp) comp.value = value;
+  // Update the local circuit(s) too so the editor ghost/state stays in sync. The
+  // canvas scope and the document are normally one object, but undo/redo can
+  // leave them as two until the next persist, so write to both.
+  for (const scope of new Set([circuit, editor?.circuit])) {
+    const comp = scope?.components?.find((c) => c.id === inputId);
+    if (comp) comp.value = value;
+  }
   try {
     const result = await api("/api/simulate", {
       method: "POST",
@@ -634,7 +697,15 @@ async function toggleInput(inputId, value) {
     });
     showError("");
     editor.setSignals(result.signals);
+    renderInputs(result.inputs);
     renderOutputs(result.outputs);
+    // The inspector has its own Value field for the same component; refresh it so
+    // the two controls never disagree. Guarded by defStack because the panel
+    // always drives the top-level circuit, while the inspector shows whatever the
+    // canvas is on — a same-named component inside a definition is another object.
+    if (!defStack.length && editor.selected?.kind === "component" && editor.selected.id === inputId) {
+      showInspector(editor.selected);
+    }
     scheduleAutosave();
   } catch (err) {
     showError(String(err.message || err));
