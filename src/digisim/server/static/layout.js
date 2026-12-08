@@ -92,3 +92,42 @@ export function autoLayout(circuit) {
     });
   }
 }
+
+// Pan/zoom needed to show a world-space bounds inside a viewport, in the same
+// coordinate convention as Editor (screen = (world - camera) * zoom). Pure, so
+// the arithmetic is unit-testable under Node.
+//
+// `insets` are screen-space pixels already claimed at each edge of the canvas
+// by floating panels (the examples bar, the align bar, the inspector). Content
+// is fitted into what is left, not the full canvas, because a click on a panel
+// never reaches the canvas underneath: anything parked there would be visible
+// but unreachable.
+export function fitView(bounds, viewport, insets = {}, options = {}) {
+  const { minX, minY, maxX, maxY } = bounds;
+  const pad = options.pad ?? 60;
+  const maxZoom = options.maxZoom ?? 2;
+  const minZoom = options.minZoom ?? 0.1;
+  const top = insets.top || 0;
+  const bottom = insets.bottom || 0;
+  const left = insets.left || 0;
+  const right = insets.right || 0;
+
+  const bw = maxX - minX + pad * 2;
+  const bh = maxY - minY + pad * 2;
+  const usableW = Math.max(40, (viewport.width || 800) - left - right);
+  const usableH = Math.max(40, (viewport.height || 600) - top - bottom);
+  const zoom = Math.min(maxZoom, Math.max(minZoom, Math.min(usableW / bw, usableH / bh)));
+
+  // Centre the padded box in the usable band. When even minZoom is too much
+  // for a huge circuit, do *not* centre: that would clip the start off the top
+  // and left, hiding the beginning of the schematic. Pin it to the band's
+  // start instead, so the overflow falls off the bottom-right where panning
+  // can reach it.
+  const offX = Math.max(0, (usableW - bw * zoom) / 2);
+  const offY = Math.max(0, (usableH - bh * zoom) / 2);
+  return {
+    zoom,
+    x: minX - pad - (left + offX) / zoom,
+    y: minY - pad - (top + offY) / zoom,
+  };
+}

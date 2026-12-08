@@ -192,6 +192,19 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
 #examples { list-style: none; display: flex; gap: 0.3rem; margin: 0; padding: 0; }
 #examples button { font-size: 0.75rem; padding: 0.15rem 0.5rem; }
 
+/* These panels float over the canvas, so their padding and gaps must not eat
+   clicks meant for the schematic — only the controls themselves are opaque.
+   fitToContent additionally keeps content out of these bands (see editor.js),
+   but a panel can still end up over something after the user pans or zooms. */
+#examples-bar,
+#align-bar {
+  pointer-events: none;
+}
+#examples-bar button,
+#align-bar button {
+  pointer-events: auto;
+}
+
 #bottom {
   display: grid;
   grid-template-columns: minmax(220px, 1fr) 2fr;

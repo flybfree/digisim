@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { installGlobals, makeCanvas } from "./dom-stub.js";
+import { installGlobals, makeCanvas, makeElement } from "./dom-stub.js";
 import { Editor, pinsFor, pinWidthFor } from "../editor.js";
 
 installGlobals();
@@ -188,4 +188,57 @@ test("render() runs without throwing in both gate styles (wiring armed)", () => 
     ed.gateStyle = style;
     ed.render(); // stub context records; must not throw
   }
+});
+
+// -- fitting around the floating panels ---------------------------------------
+// The examples bar floats over the canvas and swallows clicks, so content must
+// never be fitted underneath it: that is how the lower rows of a tall circuit
+// became unclickable.
+
+const BAR_TOP = 366;
+
+function editorWithBar(circuit, { bar = true } = {}) {
+  const canvas = makeCanvas({ width: 900, height: 400 });
+  const barEl = makeElement("div");
+  barEl.dataset.overlay = "bottom";
+  barEl.hidden = !bar;
+  barEl.getBoundingClientRect = () => ({
+    left: 12, top: BAR_TOP, right: 420, bottom: 388, width: 408, height: 22,
+  });
+  const wrap = makeElement("div");
+  wrap.querySelectorAll = (sel) => (sel === "[data-overlay]" ? [barEl] : []);
+  canvas.parentElement = wrap;
+  const ed = new Editor(canvas, {});
+  ed.camera = { x: 0, y: 0, zoom: 1 };
+  ed.setCircuit(circuit);
+  return ed;
+}
+
+const tallCircuit = () => ({
+  name: "tall",
+  components: [comp("g1", "and", 0, 0), comp("g2", "and", 0, 50)],
+  wires: [],
+});
+
+test("fitToContent keeps content clear of the examples bar", () => {
+  const ed = editorWithBar(tallCircuit());
+  ed.fitToContent();
+  const rect = ed.compRect(ed.circuit.components[1]);
+  const bottom = ed.toScreen({ x: 0, y: rect.y + rect.h }).y;
+  const top = ed.toScreen({ x: 0, y: ed.compRect(ed.circuit.components[0]).y }).y;
+  assert.ok(top >= 0, `content must stay on canvas (top ${top})`);
+  assert.ok(bottom <= BAR_TOP, `content bottom ${bottom} must clear the bar at ${BAR_TOP}`);
+});
+
+test("a hidden panel claims nothing", () => {
+  const covered = editorWithBar(tallCircuit());
+  covered.fitToContent();
+  const free = editorWithBar(tallCircuit(), { bar: false });
+  free.fitToContent();
+  assert.ok(free.camera.zoom > covered.camera.zoom, "a visible bar should cost zoom");
+});
+
+test("_overlayInsets is all-zero without a wrapper to measure", () => {
+  const ed = makeEditor(tallCircuit());
+  assert.deepEqual(ed._overlayInsets(), { top: 0, bottom: 0, left: 0, right: 0 });
 });

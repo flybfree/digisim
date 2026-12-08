@@ -5,6 +5,8 @@
 // are reported through the onStateChange callback so the app can persist
 // them to the server; the editor never talks to the network itself.
 
+import { fitView } from "./layout.js";
+
 const GRID = 20; // world px per grid cell
 const PIN_HIT = 9; // screen px pin dot size reference
 const WIRE_CAP = 8; // world px pin capture circle (drawn ring == capture zone)
@@ -444,16 +446,45 @@ export class Editor {
       maxX = Math.max(maxX, ((c.x ?? 0) + w) * GRID);
       maxY = Math.max(maxY, ((c.y ?? 0) + h) * GRID);
     }
-    const pad = 60;
-    const bw = maxX - minX + pad * 2;
-    const bh = maxY - minY + pad * 2;
-    const cw = this.canvas.clientWidth || 800;
-    const ch = this.canvas.clientHeight || 600;
-    const zoom = Math.min(2, Math.max(0.25, Math.min(cw / bw, ch / bh)));
-    this.camera.zoom = zoom;
-    this.camera.x = minX - pad - (cw / zoom - bw) / 2;
-    this.camera.y = minY - pad - (ch / zoom - bh) / 2;
+    const fit = fitView(
+      { minX, minY, maxX, maxY },
+      { width: this.canvas.clientWidth || 800, height: this.canvas.clientHeight || 600 },
+      this._overlayInsets()
+    );
+    this.camera.zoom = fit.zoom;
+    this.camera.x = fit.x;
+    this.camera.y = fit.y;
     this.render();
+  }
+
+  // The examples bar, align bar and inspector float over the canvas. A click on
+  // one of them never reaches the canvas, so content fitted underneath is
+  // visible but unreachable — exactly what made the bottom rows of a tall
+  // circuit unclickable. Each panel declares the edge it is pinned to with
+  // data-overlay; ask the DOM how much of each edge it has actually claimed
+  // (the examples bar wraps as the library grows, so measuring beats guessing).
+  _overlayInsets() {
+    const insets = { top: 0, bottom: 0, left: 0, right: 0 };
+    const wrap = this.canvas.parentElement;
+    if (!wrap || typeof wrap.querySelectorAll !== "function") return insets;
+    const crect = this.canvas.getBoundingClientRect();
+    const gap = 8; // screen px of breathing room between a panel and the content
+    for (const el of wrap.querySelectorAll("[data-overlay]")) {
+      if (el.hidden) continue;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const edge = el.dataset?.overlay;
+      if (edge === "bottom") {
+        insets.bottom = Math.max(insets.bottom, crect.bottom - rect.top + gap);
+      } else if (edge === "top") {
+        insets.top = Math.max(insets.top, rect.bottom - crect.top + gap);
+      } else if (edge === "left") {
+        insets.left = Math.max(insets.left, rect.right - crect.left + gap);
+      } else if (edge === "right") {
+        insets.right = Math.max(insets.right, crect.right - rect.left + gap);
+      }
+    }
+    return insets;
   }
 
   deleteSelected() {
