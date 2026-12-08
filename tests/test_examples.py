@@ -119,24 +119,28 @@ def test_dmux_router_example():
     assert snap["oa.out"] == 0 and snap["ob.out"] == 6
 
 
-# Opcode -> operation, as wired by the 3-bit select (Sel = s2 s1 s0).
-ALU_OPS = {
-    0: lambda a, b: a & b,
-    1: lambda a, b: a | b,
-    2: lambda a, b: a ^ b,
-    3: lambda a, b: (~a) & 0xF,
-    4: lambda a, b: a,
-    5: lambda a, b: b,
-    6: lambda a, b: (a + b) & 0xF,
-    7: lambda a, b: (a - b) & 0xF,  # A + ~B + 1
-}
+# Opcode -> operation, as wired by the 4-bit select. s3 picks the unit: 0 is
+# the logic/arithmetic mux tree (chosen by s2 s1 s0), 1 is the barrel shifter
+# (direction from s2, amount 0..3 from s1 s0).
+def alu_apply(op, a, b):
+    if op <= 7:
+        return {0: a & b, 1: a | b, 2: a ^ b, 3: (~a) & 0xF, 4: a, 5: b,
+                6: a + b, 7: a - b}[op] & 0xF  # 7 is A + ~B + 1
+    if op <= 11:
+        return (a << (op - 8)) & 0xF  # logical left, zero fill
+    return a >> (op - 12)  # logical right, zero fill
+
+
+def signed(value):
+    """A 4-bit pattern read as two's complement."""
+    return value - 16 if value >= 8 else value
 
 
 def test_alu_4bit_every_operation():
-    """All eight opcodes over every A/B pair, including the flags."""
+    """All sixteen opcodes over every A/B pair, including the flags."""
     circuit = Circuit.from_file(EXAMPLES / "alu_4bit.json")
     sim = Simulation(circuit)
-    for op, apply in ALU_OPS.items():
+    for op in range(16):
         for a in range(16):
             for b in range(16):
                 circuit.set_input("a", a)
@@ -144,14 +148,26 @@ def test_alu_4bit_every_operation():
                 circuit.set_input("sel", op)
                 sim.settle()
                 snap = circuit.signal_snapshot()
-                want = apply(a, b)
+                want = alu_apply(op, a, b)
                 assert snap["result.out"] == want, f"op {op}: {a:#x} op {b:#x}"
                 assert snap["zero.out"] is (want == 0)
-                # Carry belongs to the adder and A<B to the subtractor; both
-                # are qualified by the selected opcode, so they read 0 for
-                # every other operation rather than leaking stale flags.
+                # Carry belongs to the adder, A<B to the subtractor and Ovf to
+                # both. Each is qualified by the selected opcode *and* by the
+                # selected unit, so they read 0 elsewhere instead of leaking a
+                # stale flag: opcode 14 shares its low three bits with 6, which
+                # is exactly why the unit bit has to be part of the decode.
                 assert snap["cout.out"] is (op == 6 and a + b > 0xF)
                 assert snap["lt.out"] is (op == 7 and a < b)
+                if op == 6:
+                    exact = signed(a) + signed(b)
+                elif op == 7:
+                    exact = signed(a) - signed(b)
+                else:
+                    exact = None
+                if exact is None:
+                    assert snap["ovf.out"] is False
+                else:
+                    assert snap["ovf.out"] is (exact < -8 or exact > 7)
 
 
 def test_comparator_4bit_example():
@@ -299,3 +315,65 @@ def test_seven_segment_example():
             else ""  # not a BCD code
         )
         assert lit == want, f"input {digit}: lit {lit!r}, want {want!r}"
+
+
+def test_alu_4bit_shift_operations():
+    circuit = Circuit.from_file(EXAMPLES / "alu_4bit.json")
+    sim = Simulation(circuit)
+
+    def run(op, a, b=0):
+        circuit.set_input("a", a)
+        circuit.set_input("b", b)
+        circuit.set_input("sel", op)
+        sim.settle()
+        return circuit.signal_snapshot()
+
+    assert run(9, 0b1100)["result.out"] == 0b1000  # << 1, MSB dropped
+    assert run(11, 0b0001)["result.out"] == 0b1000  # << 3
+    assert run(13, 0b0011)["result.out"] == 0b0001  # >> 1, zero-filled
+    assert run(15, 0b1000)["result.out"] == 0b0001  # >> 3
+
+    # Opcode 14 (1110) overlaps the low three bits of the add opcode (0110):
+    # the adder is still computing in the background, so the unit bit is what
+    # keeps its carry out of Cout. Same story for A<B and Ovf.
+    snap = run(14, 0b0001, 0b1111)
+    assert snap["result.out"] == 0
+    assert snap["zero.out"] is True
+    assert snap["cout.out"] is False
+    assert snap["lt.out"] is False
+    assert snap["ovf.out"] is False
+
+
+def test_alu_4bit_signed_overflow():
+    circuit = Circuit.from_file(EXAMPLES / "alu_4bit.json")
+    sim = Simulation(circuit)
+
+    def run(op, a, b):
+        circuit.set_input("a", a)
+        circuit.set_input("b", b)
+        circuit.set_input("sel", op)
+        sim.settle()
+        return circuit.signal_snapshot()
+
+    ADD, SUB = 6, 7
+    # 7 + 1 = 8 does not fit in a signed nibble, though the 4-bit sum is right.
+    snap = run(ADD, 0x7, 0x1)
+    assert snap["result.out"] == 0x8
+    assert snap["ovf.out"] is True
+    # -8 + -1 = -9, likewise.
+    snap = run(ADD, 0x8, 0xF)
+    assert snap["result.out"] == 0x7
+    assert snap["ovf.out"] is True
+    # No wraparound: the carry flag is a red herring here, it stays low.
+    snap = run(ADD, 0x4, 0x3)
+    assert snap["result.out"] == 0x7
+    assert snap["ovf.out"] is False
+    assert snap["cout.out"] is False
+    # 7 - (-1) = 8 and -8 - 1 = -9 overflow on subtract too...
+    assert run(SUB, 0x7, 0xF)["ovf.out"] is True
+    assert run(SUB, 0x8, 0x1)["ovf.out"] is True
+    # ...while an unsigned borrow is not the same thing as a signed overflow.
+    snap = run(SUB, 0x0, 0x1)
+    assert snap["result.out"] == 0xF
+    assert snap["lt.out"] is True
+    assert snap["ovf.out"] is False

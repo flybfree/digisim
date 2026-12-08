@@ -66,8 +66,9 @@ Bundled examples:
 - **4-bit adder** — bus adder with carry in and carry out.
 - **Full adder** — two half-adder subcircuits and a carry OR.
 - **DMUX router** — one 4-bit input steered to one of two outputs.
-- **4-bit ALU** — eight operations selected by a 3-bit `Sel`, with zero,
-  carry and less-than flags.
+- **4-bit ALU** — sixteen operations selected by a 4-bit `Sel` (logic,
+  add/subtract and barrel shifts), with zero, carry, less-than and signed
+  overflow flags.
 - **4-bit comparator** — `A > B`, `A < B`, `A = B` from an MSB-priority
   bit cascade, exactly one flag asserted.
 - **Barrel shifter** — shifts a 4-bit value left or right by 0–3 in a single

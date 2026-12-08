@@ -104,20 +104,33 @@ minterms, then one OR plane per segment — and every segment is qualified by a
 `valid` term, so the six inputs that are not BCD codes (10–15) blank the display
 instead of showing a pattern.
 
-The **4-bit ALU** picks its operation from the 3-bit `Sel` input:
+The **4-bit ALU** picks its operation from the 4-bit `Sel` input. The top bit
+selects the functional unit: `Sel` 0–7 is the logic and arithmetic mux tree,
+`Sel` 8–15 the barrel shifter (direction from bit 2, amount 0–3 from bits 1–0).
 
-| `Sel` | Operation | `Sel` | Operation |
-| --- | --- | --- | --- |
-| 0 | A & B | 4 | A (pass) |
-| 1 | A \| B | 5 | B (pass) |
-| 2 | A ^ B | 6 | A + B — sets **Cout** |
-| 3 | ~A | 7 | A − B — sets **A&lt;B** |
+| `Sel` | Operation | `Sel` | Operation | `Sel` | Operation | `Sel` | Operation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | A & B | 4 | A (pass) | 8 | A << 0 | 12 | A >> 0 |
+| 1 | A \| B | 5 | B (pass) | 9 | A << 1 | 13 | A >> 1 |
+| 2 | A ^ B | 6 | A + B — sets **Cout** | 10 | A << 2 | 14 | A >> 2 |
+| 3 | ~A | 7 | A − B — sets **A&lt;B** | 11 | A << 3 | 15 | A >> 3 |
 
-**Zero** is valid for every operation. **Cout** belongs to the adder and
-**A&lt;B** to the subtractor, so both are qualified by the selected opcode and
-read 0 for every other operation instead of leaking a stale flag. Subtraction is
-two's complement (`A + ~B + 1`), which is why `A<B` is simply the inverted
-carry out of that adder.
+Shifts are logical (zero-filled) and operate on A. Four flags, each honest about
+when it applies:
+
+- **Zero** is valid for every operation.
+- **Cout** belongs to the adder and **A&lt;B** to the subtractor, so both are
+  qualified by the selected opcode and read 0 for every other operation instead
+  of leaking a stale flag. Subtraction is two's complement (`A + ~B + 1`), which
+  is why `A<B` is simply the inverted carry out of that adder.
+- **Ovf** is signed overflow, valid for the two arithmetic operations only. It is
+  the classic rule — overflow when the operands agree in sign but the result
+  disagrees with them — and it is a different thing from `Cout`: `0xF + 0xF`
+  carries without overflowing, while `7 + 1` overflows without carrying.
+- Because `Sel` is now four bits, opcode 14 shares its low three bits with the
+  add opcode, so the flag decode is qualified by the unit bit as well; without
+  that, the adder — which keeps computing in the background — would leak its
+  carry into **Cout** while a shift is selected.
 
 When a loaded circuit (example or imported JSON) has no `x`/`y` coordinates,
 the editor **auto-lays it out**: sources on the left, logic in the middle,
