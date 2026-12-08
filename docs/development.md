@@ -45,7 +45,7 @@ docs/                     # this documentation
 ```sh
 uv sync
 uv run pytest              # full suite (146 tests, ~4s)
-node --test src/digisim/server/static/tests   # frontend unit tests (no deps, 55 tests)
+node --test src/digisim/server/static/tests/*.test.js   # frontend tests (no deps, 55)
 uv run uvicorn digisim.server.app:app --reload --port 8765
 ```
 
@@ -65,7 +65,7 @@ The `static/` logic is covered by a dependency-free suite using Node's built-in
 test runner — no npm install, no build step:
 
 ```sh
-node --test src/digisim/server/static/tests   # or: node --test "<...>/tests/*.test.js"
+node --test src/digisim/server/static/tests/*.test.js
 ```
 
 - `editor.js` and `waves.js` are ES-module–exported and free of top-level DOM

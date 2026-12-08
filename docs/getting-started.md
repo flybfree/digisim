@@ -83,7 +83,7 @@ Full walkthrough: [User guide](user-guide.md).
 uv run pytest                                    # 146 tests: engine, buses,
                                                  # hierarchy, API, CLI, examples,
                                                  # packaging
-node --test src/digisim/server/static/tests       # 55 frontend tests, no deps
+node --test src/digisim/server/static/tests/*.test.js   # 55 frontend tests, no deps
 ```
 
 ## Next steps

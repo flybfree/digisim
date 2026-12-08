@@ -57,8 +57,19 @@ jobs:
       - name: Test
         run: uv run pytest -q
 
+      # Pinned deliberately: the runner's own Node is not ours to assume. The
+      # first run of this workflow used the runner's Node 24 and failed on
+      # `node --test <dir>`, which the Node 26 used locally accepts — the tests
+      # check source, not the artifact, so their runtime should be explicit.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Explicit files rather than a directory: works on every Node from 20 up,
+      # where a directory argument is not portable.
       - name: Test the frontend
-        run: node --test src/digisim/server/static/tests
+        run: node --test src/digisim/server/static/tests/*.test.js
 
       - name: Build
         run: uv run python scripts/build.py
