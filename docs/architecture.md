@@ -152,6 +152,14 @@ in `delays` so the UI can be truthful about what it ran.
   **align/distribute** operations, live values from the last response, and
   the ANSI/IEEE 91 symbol rendering (distinctive shapes
   and ANSI boxes share geometry with pin placement so wires land on curves).
+  Two mechanisms hold the geometry together, both born from real bugs:
+  **`_syncSurface()`** re-sizes the backing store to `CSS box x devicePixelRatio`
+  at the start of every `render()` (a stale surface stretches the drawing while
+  hit-testing uses real CSS pixels, so clicks land on the wrong component), and
+  **`_overlayInsets()`** measures how much of each edge the floating panels have
+  claimed — each one declares its edge with `data-overlay` — so `fitToContent()`
+  frames the circuit in the space that is genuinely usable. The panel chrome can
+  therefore grow, wrap or collapse without any constant going stale.
 - **`app.js`** — palette, panels, inspector, example loading, the subcircuit
   definition-editing flow (edits a definition's body, posts the parent), the
   **undo/redo history** (snapshot stacks in the editor, pushed before every
@@ -162,17 +170,36 @@ in `delays` so the UI can be truthful about what it ran.
   fallback for non-secure origins), and the toolbar **Delays** toggle — a
   persisted preference sent as `delays` on every simulate call, which extends a
   **Run** to cover the longest `delay` in the circuit so its outputs have
-  settled. Auto-layout and the autosave format are
-  delegated to the two modules below.
+  settled. It also owns the **chrome** around the canvas: the bottom panel's
+  height (drag strip, expand button, `Alt+W`, keyboard nudges) with a ceiling
+  measured from the live header/toolbar so the canvas keeps a working floor; the
+  collapsible examples bar (`Alt+E`); the **Fit** button (`Shift+F`); and the
+  waveform's row-height preference, including the hook that grows the panel when
+  fitted rows cannot all fit. All chrome shortcuts sit in one keydown handler so
+  a key can never be claimed twice. Auto-layout, the preference formats and the
+  fit maths are delegated to the two modules below.
 - **`layout.js`** — the **auto-layout** for circuits without coordinates
   (longest-path column layering over the wire graph's *strongly connected
   components*, so latches and other feedback loops stack in one column instead
-  of drifting apart). Pure / DOM-free.
-- **`session.js`** — the autosave key, version, and `serializeSession` /
-  `parseSession` (rejecting corrupt / wrong-version / malformed entries so a
-  bad save starts clean rather than crashing). Pure.
-- **`waves.js`** — digital lanes for 1-bit signals and value bars for buses;
-  wheel-zoom / drag-pan.
+  of drifting apart), and **`fitView`**, the zoom/centre maths behind **Fit**:
+  given a bounding box, a canvas size and the overlay insets, it returns the
+  camera, clamped to a zoom band and pinned to the start of the band when even
+  the minimum zoom is too far. Pure / DOM-free, so both are unit-testable.
+- **`session.js`** — the formats for everything the browser remembers, each
+  with its own key and version: the autosaved **session** (circuit, definitions,
+  open definition), the **bottom-panel** height and expanded flag (with
+  `panelLimits` / `clampPanelHeight` / `expandedPanelHeight`), the collapsed
+  **examples bar**, and the **waveform** row height and fitted flag. Every
+  parser returns `null` for corrupt, wrong-version or malformed data so the UI
+  falls back to its shipped default rather than trusting `localStorage`. Pure.
+- **`waves.js`** — `WaveformView`: digital lanes for 1-bit signals and value
+  bars for buses, wheel-zoom and drag-pan over time, and **row** height as a
+  separate axis — `Ctrl+wheel` zooms rows, `fitRows()` solves row height so
+  every visible trace fits the panel (asking `app.js` to grow the panel when the
+  rows have already hit their legible floor), and hover identifies a trace by
+  name and value once rows are too short to carry labels. The scrolling element
+  is assigned by `app.js` rather than guessed, and both the available height and
+  the overflow are measured from the DOM instead of estimated.
 
 `editor.js`, `waves.js`, `layout.js`, and `session.js` are ES-module–exported
 and DOM-free at import, so a dependency-free **`node --test`** suite under

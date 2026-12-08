@@ -17,6 +17,19 @@
       lanes); pure bits extracted to `layout.js`/`session.js`. Gestures/render
       still verified manually (Playwright layer optional)
 
+## UI ergonomics
+
+- [x] **Resizable bottom panel** — drag strip, expand button + `Alt+W`, keyboard
+      nudges; height persisted, ceiling measured from the live chrome so the
+      canvas keeps a working floor
+- [x] **Collapsible examples bar** — one disclosure button + `Alt+E`, persisted;
+      also drops 12 buttons out of the tab order
+- [x] **See every waveform trace** — `Fit rows` solves row height (and grows the
+      panel when rows bottom out), `Ctrl+wheel` row zoom, hover readout naming a
+      trace when rows are too short to label
+- [x] **Fit button** (`Shift+F`) — reframes the canvas after the panel takes
+      height away
+
 ## Small fixes & polish
 
 - [x] Auto-reload static assets in dev — static mount sends `Cache-Control:

@@ -1,8 +1,8 @@
 # Circuit JSON format
 
 A circuit is one JSON object. The server and CLI accept it at **POST
-/api/circuit** (body) and **--file / -f** (CLI); the web editor exports this
-exact shape.
+/api/circuit** (body) and as the positional file argument of
+**`digisim run <circuit.json>`**; the web editor exports this exact shape.
 
 ## Top level
 
@@ -33,6 +33,10 @@ Every component has at least:
 - `type` — one of the table below
 - `x`, `y` — grid position for the editor; the simulator ignores them
 - `label` — optional display name (falls back to `id`, then `type`)
+- `delay` — optional, any component that computes outputs from inputs: a
+  non-negative count of **steps** its outputs lag. Ignored unless delays are
+  enabled (`Simulation(delays=True)`, `"delays": true` on `/api/simulate`,
+  `--delays`, or the toolbar **Delays** button)
 - extra per-type fields, listed below
 
 ## Wires
@@ -60,8 +64,8 @@ Unconnected input pins read **low**.
 
 | `type` | Pins | Extra fields | Notes |
 | --- | --- | --- | --- |
-| `input` | out | `width` (1–32, default 1) | Primary input; the web Inputs panel or `POST /api/simulate`'s `inputs` map drive `id.out`. Width > 1 makes it a bus input |
-| `constant` | out | `value` (int or bool, default 0), `width` | Always this value |
+| `input` | out | `width` (int ≥ 1, default 1) | Primary input; the web Inputs panel or `POST /api/simulate`'s `inputs` map drive `id.out`. Width > 1 makes it a bus input |
+| `constant` | out | `value` (int or bool, default 0), `width` | Always this value. Values are **masked to `width`**, so `value: 20` at `width: 4` reads 4, not an error |
 | `output` | in | `width` | Observable sink; appears in outputs panel / waveforms / truth table |
 | `clock` | out | `period` (int ≥ 2, default 2) | Square wave, starts low; high for the second half of each `period`-step cycle (`(time // (period//2)) % 2 == 1`) |
 
@@ -95,14 +99,15 @@ state between edges. Output `Q`; `reset()` (the Reset button) clears state.
 
 ## Bus components (multi-bit)
 
-All take **`bits`** (1–32, default 4). Pins listed as bus-valued carry
+All take **`bits`** (int ≥ 1, default 4). Pins listed as bus-valued carry
 `bits`-wide values; scalar pins are 1-bit. Values are MSB-first; the editor
-shows hex.
+shows hex. The engine only requires ≥ 1; the editor's inspector clamps
+**Width** and **Bits** to 1–32.
 
 | `type` | Pins (bus) | Pins (scalar) | Function |
 | --- | --- | --- | --- |
-| `merge` | `in0…in{bits-1}` → `out` | — | Pack bits, `in0` = LSB |
-| `split` | `in` → `out0…out{bits-1}` | — | Unpack, LSB first |
+| `merge` | `b0…b{bits-1}` → `out` | — | Pack bits, `b0` = LSB |
+| `split` | `in` → `b0…b{bits-1}` | — | Unpack, `b0` = LSB |
 | `not_n` | `a` → `out` | — | Bitwise NOT |
 | `and_n` / `or_n` / `xor_n` | `a`, `b` → `out` | — | Bitwise |
 | `adder` | `a`, `b`, `sum` | `cin`, `cout` | `sum = a + b + cin`, `cout` carry-out |
@@ -162,9 +167,15 @@ instances are prefixed `name1/port`, which is what appears in snapshots.
 The server returns **422** with `{"detail": "message"}` when:
 
 - ids are not unique, or `type` is unknown
-- `width` / `bits` / `period` / `value` are out of range
+- `width` / `bits` < 1, a `clock` `period` < 2, or a `delay` that is not a
+  non-negative integer
 - a wire references a missing component/pin or the wrong pin kind, or a
   receiver pin gets two drivers
 - widths mismatch across a wire
 - a subcircuit `def` is unknown, definitions are recursive, or a port pin is
   wired wrongly
+
+Range checks are floor-only: the engine rejects `< 1` (and a `period` below 2)
+but imposes no upper bound on `width`/`bits`, and out-of-range `value`s are
+masked rather than rejected. The 1–32 limit is a **UI** constraint in the
+inspector, not a rule of the file format.

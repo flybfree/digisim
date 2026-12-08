@@ -236,6 +236,9 @@ settles to, not when it gets there.
 - [x] Autosave (localStorage), clipboard Copy/Paste JSON, dev cache-busting
 - [x] Frontend unit tests (`node --test`, no deps)
 - [x] Opt-in propagation delays — hazards, ripple timing, ring oscillators
+- [x] Twelve bundled examples, each with a behaviour test in `tests/test_examples.py`
+- [x] Resizable bottom panel, collapsible examples bar, dense waveform rows
+      (fit-all-traces, row zoom, hover readout)
 
 Deferred: Verilog import.
 Full working backlog: [TODO.md](TODO.md).

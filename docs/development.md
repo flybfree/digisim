@@ -20,9 +20,10 @@ src/digisim/
       index.html styles.css
       app.js              # panels, palette, inspector, subcircuit flow, history wiring
       editor.js           # canvas editor + ANSI/IEEE 91 gate symbols
-      waves.js            # waveform panel
-      layout.js           # pure auto-layout (SCC-condensed layering) — unit-tested
-      session.js          # autosave format + validation — unit-tested
+      waves.js            # waveform viewer: time zoom/pan, row zoom, fit-all-rows, hover
+      layout.js           # pure auto-layout (SCC-condensed layering) + fitView — unit-tested
+      session.js          # localStorage formats + validation (session, panel,
+                          #   examples bar, waveform rows) — unit-tested
       tests/              # node --test suite (no deps): dom-stub.js + *.test.js
 examples/*.json           # bundled circuits (served by /api/examples)
 tests/                    # pytest: engine, buses, hierarchy, API (TestClient), CLI, examples
@@ -33,8 +34,8 @@ docs/                     # this documentation
 
 ```sh
 uv sync
-uv run pytest              # full suite (~75 tests, sub-second)
-node --test src/digisim/server/static/tests   # frontend unit tests (no deps)
+uv run pytest              # full suite (114 tests, ~1.5s)
+node --test src/digisim/server/static/tests   # frontend unit tests (no deps, 55 tests)
 uv run uvicorn digisim.server.app:app --reload --port 8765
 ```
 
@@ -65,8 +66,11 @@ node --test src/digisim/server/static/tests   # or: node --test "<...>/tests/*.t
   `WaveformView` can be constructed and driven without a browser.
 - Coverage: pin definitions and widths, geometry, pin hit-testing / capture
   circles, wiring (`_addWire` direction, width mismatch, dedup), selection /
-  marquee / align, undo/redo, `autoLayout` (incl. latch collapsing), the
-  autosave session format, and waveform lane building.
+  marquee / align, undo/redo, `autoLayout` (incl. latch collapsing), `fitView`
+  (zoom/inset/clamp maths), the localStorage formats (session, panel height,
+  examples-bar collapse, waveform row height — including the junk they reject),
+  and waveform lanes: row height clamping, fit-rows solving, the ask to grow the
+  panel, dense-mode gutter, and pointer-to-lane mapping.
 - **Gesture/rendering** (real mouse input, drawing) is still verified manually
   in the browser — open an example, exercise the feature, check the console is
   clean. The unit suite guards the logic; the browser is the source of truth for
@@ -126,6 +130,43 @@ Walk-through: adding a hypothetical `NAND4` (4-input NAND).
 
 5. **Docs** — the tables in [circuit-json.md](circuit-json.md); the README
    component list; an example JSON + its test if it enables something new.
+
+## Frontend conventions worth keeping
+
+Three mechanisms have caused real bugs; they are cheap to keep and cheap to
+break.
+
+- **The canvas backing store must match its CSS box.** `canvas.width/height`
+  are device pixels (`CSS px x devicePixelRatio`) and the context is scaled by
+  the same factor, so any drift between the two stretches the drawing while
+  hit-testing keeps using honest CSS pixels — clicks then select the component
+  *above* the one under the cursor. `Editor._syncSurface()` re-checks it at the
+  start of every `render()`, so a stale surface cannot survive to the next
+  frame; a `ResizeObserver` on the canvas covers size changes that never fire a
+  window `resize`. Assert it in any probe: `canvas.height === box.height x dpr`.
+- **Overlay insets are measured, not hardcoded.** The examples bar, align bar
+  and inspector float over the canvas and declare their edge with
+  `data-overlay="top|bottom|left|right"`; `Editor._overlayInsets()` asks the DOM
+  how much of each edge they have actually claimed. Fit uses what is left. Hard
+  numbers go stale the moment a bar wraps (the examples bar does, as the library
+  grows), and content fitted underneath becomes unclickable.
+- **Preference parsing stays pure.** Anything read from `localStorage` is parsed
+  by a `session.js` function that returns `null` for unusable input, so the UI
+  falls back to the shipped default instead of trusting the store. Keep those
+  helpers DOM-free and give each key its own version field.
+
+### Verifying what the canvas shows
+
+Screenshots lie and synthetic clicks can be circular — computing a click point
+with `toScreen` and asserting the hit test agrees proves nothing, because both
+sides use the same transform. When it matters, read the pixels and check the
+invariant, and remember two probes that have already produced false verdicts
+here:
+
+- index `ImageData` with **integers** — a loop starting at `x = 20 * dpr` makes
+  every lookup `undefined` and reports a blank canvas;
+- don't derive row height from the canvas height: `max(120, …)` means a short
+  waveform is padded, so the division lies about where the lanes are.
 
 ## Design rules worth keeping
 

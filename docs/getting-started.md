@@ -61,12 +61,19 @@ Open **http://127.0.0.1:8000**. Then:
 5. Place parts from the palette (Sources / Gates / Memory / Bus / Sub), drag
    pin-to-pin to wire.
 
+The **Examples** bar along the bottom of the canvas holds the twelve bundled
+circuits; it collapses to a pill with **Alt+E** when you want the space back, and
+the bottom panel can be dragged taller (or **Alt+W**) when you want more
+waveform.
+
 Full walkthrough: [User guide](user-guide.md).
 
 ## Run the tests
 
 ```sh
-uv run pytest          # 75 tests: engine, buses, hierarchy, API, examples
+uv run pytest                                    # 114 tests: engine, buses,
+                                                 # hierarchy, API, CLI, examples
+node --test src/digisim/server/static/tests       # 55 frontend tests, no deps
 ```
 
 ## Next steps

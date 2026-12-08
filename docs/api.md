@@ -27,17 +27,21 @@ curl -s -X POST localhost:8000/api/circuit -H 'content-type: application/json' \
 
 ### `POST /api/simulate`
 
-Body: `{"steps": <int ≥ 0>, "inputs": {"<input_id>": <int|bool>, …}}`
-(both optional; default `steps: 1`, no input changes).
+Body: `{"steps": <int ≥ 0>, "inputs": {"<input_id>": <int|bool>, …},
+"delays": <bool>}` — all optional (defaults `steps: 1`, no input changes,
+`delays: false`).
 
 Sets the given primary inputs, then advances `steps` clock steps (records one
 waveform sample per step) or, with `steps: 0`, just re-settles combinational
-logic. Returns the full state:
+logic. With `delays: true` each component's `delay` (in steps) is honoured, so
+outputs appear late; the default is the classic instant settle. Returns the full
+state:
 
 ```json
 {
   "circuit_name": "Half Adder",
   "time": 4,
+  "delays": false,
   "inputs":   [ { "id": "a", "label": "A", "value": 1, "width": 1 }, … ],
   "outputs":  [ { "id": "sum", "label": "Sum", "value": 0, "width": 2 }, … ],
   "signals":  { "a.out": true, "x1.out": true, "ha1/sum": 0, … },
@@ -47,6 +51,10 @@ logic. Returns the full state:
 
 `signals` maps every `comp.pin` (flattened names, `/` for subcircuit
 internals) to its value: `bool` for 1-bit, `int` for buses.
+
+`delays` echoes the mode the run actually used, so a client can be truthful
+about whether propagation delay was modelled instead of assuming it from the
+request.
 
 ### `POST /api/reset`
 
@@ -62,7 +70,8 @@ current value) after settling:
 { "inputs": ["a", "b"], "outputs": ["carry", "sum"], "rows": [[false,false,false,false], …] }
 ```
 
-Errors: **422** if there are no outputs or more than **6** 1-bit inputs.
+Errors: **422** if there are no outputs or more than **6** 1-bit inputs
+(`MAX_TRUTH_TABLE_INPUTS` in `digisim.cli`).
 
 ### `GET /api/examples` · `GET /api/examples/{name}`
 
@@ -78,6 +87,7 @@ uv run python -m digisim run <circuit.json> [options]
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--steps N` | 16 | Clock steps to run |
+| `--delays` | off | Honour each component's `delay` (in steps) instead of settling instantly |
 | `--truth-table` | off | Print truth table instead of stepping |
 | `--wave` | off | Print an ASCII waveform table after stepping |
 
@@ -86,6 +96,7 @@ Examples:
 ```sh
 uv run python -m digisim run examples/half_adder.json --truth-table
 uv run python -m digisim run examples/ripple_counter.json --steps 12 --wave
+uv run python -m digisim run examples/ripple_counter.json --steps 20 --delays --wave
 ```
 
 Input components start at their power-on value (0/low); the CLI has no input
@@ -130,7 +141,7 @@ Key objects:
 | Name | Module | Notes |
 | --- | --- | --- |
 | `Circuit` | `digisim.circuit` | `from_json` / `from_file` flatten subcircuits; `to_json()` round-trips the original payload; `signal_snapshot()`; `set_input(id, value)` |
-| `Simulation` | `digisim.sim` | `run(n)`, `settle()`, `reset()`, `time`, `recorder` |
+| `Simulation` | `digisim.sim` | `Simulation(circuit, delays=False)`, `run(n)`, `settle()`, `reset()`, `set_delays(bool)`, `time`, `recorder` |
 | `OscillationError` | `digisim.sim` | Raised when settling exceeds `MAX_SETTLE_ITERS` (100 000) — usually a combinational loop or unsynchronized async feedback |
 | `WaveformRecorder` | `digisim.waveforms` | `samples` → `[(time, {signal: value})]`, `signals()`, `series(name)` |
 | `build_truth_table` | `digisim.cli` | The dict returned by `POST /api/truth-table` |

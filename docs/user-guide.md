@@ -17,7 +17,7 @@ the bottom.
 | Align / distribute | With 2+ components selected, the floating **align bar** (top-left) aligns edges/centers; `↔`/`↕` distribute needs 3+ |
 | Delete | Select + `Delete` / `Backspace`, or the inspector's **Delete** (works on the whole multi-selection) |
 | Pan | Space+drag or middle-button drag |
-| Zoom | Mouse wheel (20%–300%) |
+| Zoom | Mouse wheel (20%–300%). **Fit** may frame further out than the wheel's 20% floor — up to 10% — so a wide circuit stays whole |
 | Cancel | Right-click or `Esc` — dismisses a pending wire first, then placement/selection |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`), or the toolbar buttons |
 
@@ -263,7 +263,15 @@ Definitions may nest. Instance ports appear in waveforms/outputs as
 | `Space` (hold) | next canvas drag pans instead of marquee-selecting |
 | `Ctrl+Z` | undo |
 | `Ctrl+Shift+Z`, `Ctrl+Y` | redo |
+| `Shift+F` | fit the whole circuit in the canvas |
+| `Alt+W` | expand / restore the bottom panel |
+| `Alt+E` | collapse / show the examples bar |
+| `Ctrl+wheel` over the waveform | zoom rows (plain wheel zooms time) |
 | double-click sub instance | edit its definition |
+
+With the resize strip between the canvas and the bottom panel focused
+(`Tab` reaches it): `↑` / `↓` resize, `Shift` for bigger steps, `Home` resets,
+`Enter` toggles expanded.
 
 ## Error messages
 
