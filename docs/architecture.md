@@ -127,6 +127,8 @@ re-renders whatever the last response contained. Structural problems map to
   editor, pushed before every mutation; works inside subcircuit editing), and
   **localStorage autosave** of the current circuit, its subcircuit defs, and
   the open definition (debounced, best-effort) so a reload restores your work.
+  **Copy / Paste JSON** move a circuit to and from the clipboard (async
+  clipboard with an `execCommand` / paste-box fallback for non-secure origins).
 - **`waves.js`** — digital lanes for 1-bit signals and value bars for buses;
   wheel-zoom / drag-pan.
 

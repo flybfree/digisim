@@ -49,11 +49,11 @@ Then open http://127.0.0.1:8000.
 | Align / distribute | Align bar appears top-left with 2+ components selected; distribute needs 3 |
 | Delete | Select, then press `Delete` (or the inspector's Delete) |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`), or the toolbar buttons |
-| Pan / zoom canvas | Drag empty space / mouse wheel |
-| Cancel placement | Right click or `Esc` |
+| Cancel | Right-click or `Esc` (dismisses a pending wire first, then placement/selection) |
 | Simulate | **Run** (N steps), **Step** (1 step), **Reset** |
 | Gate symbols | **Shapes** button toggles ANSI/IEEE Std 91 styles: distinctive shapes (D-AND, crescent OR, bubbled NOT…) ↔ ANSI boxes (`&`, `≥1`, `=1`) |
-| Inspect | Click a component: label, value, width/bits, clock period; **Truth table**, **Export**/**Import** JSON |
+| Inspect | Click a component: label, value, width/bits, clock period; **Truth table** |
+| Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
 Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,

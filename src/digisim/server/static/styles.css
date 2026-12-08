@@ -276,3 +276,57 @@ th { color: var(--dim); font-weight: 600; }
 .wave-canvas { width: 100%; display: block; cursor: grab; }
 
 .truth-out { border-left: 2px solid var(--border); }
+
+/* Transient success hint ("Copied", "Loaded from clipboard"). */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 262px;
+  transform: translateX(-50%) translateY(6px);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  border: 1px solid var(--accent);
+  color: var(--text);
+  padding: 0.4rem 0.85rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 50;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Paste-JSON dialog (clipboard fallback). */
+.json-dialog {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 1rem;
+  width: min(560px, 90vw);
+}
+.json-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.json-dialog-title {
+  font-size: 0.9rem;
+  color: var(--accent);
+  margin-bottom: 0.6rem;
+}
+.json-dialog-text {
+  width: 100%;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+.json-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+.json-dialog-load { color: var(--accent); border-color: var(--accent); }

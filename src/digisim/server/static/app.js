@@ -85,6 +85,24 @@ function showError(message) {
   }
 }
 
+// Transient success hint (e.g. "Copied"), distinct from the error banner.
+let flashTimer = null;
+function flash(message) {
+  let el = document.querySelector(".toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.classList.add("show");
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => {
+    el.classList.remove("show");
+    flashTimer = null;
+  }, 1600);
+}
+
 // -- persistence ------------------------------------------------------------
 
 async function persist() {
@@ -646,12 +664,109 @@ function exportCircuit() {
 }
 
 async function importCircuit(file) {
+  await loadCircuitJson(await file.text(), "import failed");
+}
+
+// Parse a JSON string as a circuit and load it (shared by Paste and Import).
+// `label` prefixes the error message so callers can say where it came from.
+async function loadCircuitJson(text, label = "invalid circuit JSON") {
   try {
-    const data = JSON.parse(await file.text());
+    const data = JSON.parse(text);
     await loadCircuitData(data);
+    showError("");
+    return true;
   } catch (err) {
-    showError(`import failed: ${err.message || err}`);
+    showError(`${label}: ${err.message || err}`);
+    return false;
   }
+}
+
+async function copyCircuitJson() {
+  if (!circuit) {
+    showError("no circuit loaded");
+    return;
+  }
+  const text = JSON.stringify(circuit, null, 2);
+  let ok = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    }
+  } catch {
+    ok = false; // permission denied / document not focused — try fallback
+  }
+  if (!ok) ok = legacyCopy(text);
+  if (ok) {
+    showError("");
+    flash("Circuit JSON copied to clipboard");
+  } else {
+    showError("couldn't reach the clipboard — use Export to save a file");
+  }
+}
+
+function legacyCopy(text) {
+  // Fallback for non-secure origins (e.g. a LAN IP) where the async
+  // clipboard API is unavailable.
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.top = "-1000px";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+async function pasteCircuitJson() {
+  let text = "";
+  try {
+    if (navigator.clipboard && navigator.clipboard.readText) {
+      text = await navigator.clipboard.readText();
+    }
+  } catch {
+    text = ""; // denied / unavailable — fall through to the paste dialog
+  }
+  if (text && text.trim()) {
+    if (await loadCircuitJson(text, "clipboard is not valid circuit JSON")) {
+      flash("Circuit loaded from clipboard");
+    }
+  } else {
+    openPasteDialog(); // empty or blocked: let the user paste by hand
+  }
+}
+
+function openPasteDialog() {
+  const dialog = document.createElement("dialog");
+  dialog.className = "json-dialog";
+  dialog.innerHTML = `
+    <form method="dialog">
+      <div class="json-dialog-title">Paste circuit JSON</div>
+      <textarea class="json-dialog-text" rows="12" spellcheck="false"
+        placeholder='Paste circuit JSON here, e.g. {"name": …, "components": […], "wires": […]}'></textarea>
+      <div class="json-dialog-actions">
+        <button value="cancel">Cancel</button>
+        <button value="load" class="json-dialog-load" formnovalidate>Load circuit</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dialog);
+  const ta = dialog.querySelector("textarea");
+  dialog.addEventListener("close", () => {
+    const text = ta.value;
+    const loaded = dialog.returnValue === "load";
+    dialog.remove();
+    if (loaded && text.trim()) loadCircuitJson(text, "pasted text is not valid circuit JSON");
+  });
+  dialog.showModal();
+  ta.focus();
 }
 
 // -- inspector --------------------------------------------------------------------
@@ -922,6 +1037,8 @@ async function init() {
   $("#truth").onclick = showTruthTable;
   $("#export").onclick = exportCircuit;
   $("#import").onclick = () => $("#file-input").click();
+  $("#copy-json").onclick = copyCircuitJson;
+  $("#paste-json").onclick = pasteCircuitJson;
   $("#file-input").onchange = (e) => {
     const file = e.target.files[0];
     if (file) importCircuit(file);

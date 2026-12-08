@@ -66,6 +66,12 @@ pins. Unconnected inputs read low.
   (distinctive shapes vs rectangles labelled `&`, `≥1`, `=1`, `1`); the
   choice is remembered.
 - **Export** downloads the circuit as JSON; **Import** loads a file.
+- **Copy JSON** puts the current circuit on the clipboard as JSON; **Paste
+  JSON** loads a circuit from the clipboard — or, when the clipboard is empty
+  or blocked, opens a paste box to drop JSON into. Handy for sharing a circuit
+  in chat or duplicating one, with no file round-trip. (Copy uses the async
+  clipboard when the page has focus, falling back to a legacy copy on
+  non-secure origins.)
 - **Autosave**: your work — the circuit, its subcircuit definitions, and
   which subcircuit you have open — is saved to the browser
   (`localStorage`) automatically after every change, so a page **reload

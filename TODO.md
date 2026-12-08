@@ -19,8 +19,8 @@
       ES-module graph, not just `index.html`)
 - [x] Multi-select + marquee (shift-click toggles, marquee drag, group move)
 - [x] Align/distribute tools for selected components (floating align bar)
-- [ ] Copy-able circuit JSON from the inspector (share/paste circuits
-      without a file round-trip)
+- [x] Copy-able circuit JSON (toolbar **Copy JSON** / **Paste JSON** — share/
+      paste circuits without a file round-trip, with a paste-box fallback)
 - [x] Save circuits to browser localStorage as autosave (survive a refresh —
       includes subcircuit defs + the open def; debounced, best-effort)
 - [ ] Repo topics on GitHub: `simulator`, `digital-logic`, `fastapi`
