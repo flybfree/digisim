@@ -57,10 +57,19 @@ Then open http://127.0.0.1:8000.
 | Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
-Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
-4-bit adder, full adder (built from half-adder subcircuits), DMUX router, and a
-4-bit ALU (eight operations selected by a 3-bit `Sel`, with zero, carry and
-less-than flags).
+Bundled examples:
+
+- **Half adder** — XOR sum with an AND carry.
+- **SR latch** — cross-coupled NOR latch with active-low set and reset.
+- **2-bit ripple counter** — toggle flip-flops cascaded edge to edge.
+- **4-bit register** — D flip-flops loaded in parallel on a clock.
+- **4-bit adder** — bus adder with carry in and carry out.
+- **Full adder** — two half-adder subcircuits and a carry OR.
+- **DMUX router** — one 4-bit input steered to one of two outputs.
+- **4-bit ALU** — eight operations selected by a 3-bit `Sel`, with zero,
+  carry and less-than flags.
+- **4-bit comparator** — `A > B`, `A < B`, `A = B` from an MSB-priority
+  bit cascade, exactly one flag asserted.
 
 ## API
 

@@ -154,6 +154,22 @@ def test_alu_4bit_every_operation():
                 assert snap["lt.out"] is (op == 7 and a < b)
 
 
+def test_comparator_4bit_example():
+    """A > B / A < B / A = B over every input pair, mutually exclusive."""
+    circuit = Circuit.from_file(EXAMPLES / "comparator_4bit.json")
+    sim = Simulation(circuit)
+    for a in range(16):
+        for b in range(16):
+            circuit.set_input("a", a)
+            circuit.set_input("b", b)
+            sim.settle()
+            snap = circuit.signal_snapshot()
+            flags = (snap["agt.out"], snap["alt.out"], snap["aeq.out"])
+            assert flags == (a > b, a < b, a == b), f"A={a} B={b}: {flags}"
+            # The MSB-priority cascade must assert exactly one flag.
+            assert sum(flags) == 1
+
+
 def test_alu_4bit_subtract_and_carry_cases():
     circuit = Circuit.from_file(EXAMPLES / "alu_4bit.json")
     sim = Simulation(circuit)

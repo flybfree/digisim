@@ -82,7 +82,8 @@ pins. Unconnected inputs read low.
   keeps exactly where you left off**. It's per-browser and local; **New
   circuit**, **Import**, or loading an **Example** replaces it.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
-  4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU.
+  4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU, 4-bit
+  comparator.
 
 The **4-bit ALU** picks its operation from the 3-bit `Sel` input:
 
