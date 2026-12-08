@@ -117,3 +117,71 @@ def test_dmux_router_example():
     sim.settle()
     snap = circuit.signal_snapshot()
     assert snap["oa.out"] == 0 and snap["ob.out"] == 6
+
+
+# Opcode -> operation, as wired by the 3-bit select (Sel = s2 s1 s0).
+ALU_OPS = {
+    0: lambda a, b: a & b,
+    1: lambda a, b: a | b,
+    2: lambda a, b: a ^ b,
+    3: lambda a, b: (~a) & 0xF,
+    4: lambda a, b: a,
+    5: lambda a, b: b,
+    6: lambda a, b: (a + b) & 0xF,
+    7: lambda a, b: (a - b) & 0xF,  # A + ~B + 1
+}
+
+
+def test_alu_4bit_every_operation():
+    """All eight opcodes over every A/B pair, including the flags."""
+    circuit = Circuit.from_file(EXAMPLES / "alu_4bit.json")
+    sim = Simulation(circuit)
+    for op, apply in ALU_OPS.items():
+        for a in range(16):
+            for b in range(16):
+                circuit.set_input("a", a)
+                circuit.set_input("b", b)
+                circuit.set_input("sel", op)
+                sim.settle()
+                snap = circuit.signal_snapshot()
+                want = apply(a, b)
+                assert snap["result.out"] == want, f"op {op}: {a:#x} op {b:#x}"
+                assert snap["zero.out"] is (want == 0)
+                # Carry belongs to the adder and A<B to the subtractor; both
+                # are qualified by the selected opcode, so they read 0 for
+                # every other operation rather than leaking stale flags.
+                assert snap["cout.out"] is (op == 6 and a + b > 0xF)
+                assert snap["lt.out"] is (op == 7 and a < b)
+
+
+def test_alu_4bit_subtract_and_carry_cases():
+    circuit = Circuit.from_file(EXAMPLES / "alu_4bit.json")
+    sim = Simulation(circuit)
+    # 9 - 0xA borrows: result wraps to 0xF and A<B raises.
+    circuit.set_input("a", 9)
+    circuit.set_input("b", 10)
+    circuit.set_input("sel", 7)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["result.out"] == 0xF
+    assert snap["lt.out"] is True
+    assert snap["zero.out"] is False
+    # 0xF + 0xF: wraps to 0xE with a carry, and the zero flag is not fooled by
+    # the discarded carry.
+    circuit.set_input("a", 15)
+    circuit.set_input("b", 15)
+    circuit.set_input("sel", 6)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["result.out"] == 0xE
+    assert snap["cout.out"] is True
+    assert snap["lt.out"] is False
+    # 8 - 8: zero flag from the subtract path.
+    circuit.set_input("a", 8)
+    circuit.set_input("b", 8)
+    circuit.set_input("sel", 7)
+    sim.settle()
+    snap = circuit.signal_snapshot()
+    assert snap["result.out"] == 0
+    assert snap["zero.out"] is True
+    assert snap["lt.out"] is False

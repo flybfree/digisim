@@ -82,7 +82,22 @@ pins. Unconnected inputs read low.
   keeps exactly where you left off**. It's per-browser and local; **New
   circuit**, **Import**, or loading an **Example** replaces it.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
-  4-bit register, 4-bit adder, full adder, DMUX router.
+  4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU.
+
+The **4-bit ALU** picks its operation from the 3-bit `Sel` input:
+
+| `Sel` | Operation | `Sel` | Operation |
+| --- | --- | --- | --- |
+| 0 | A & B | 4 | A (pass) |
+| 1 | A \| B | 5 | B (pass) |
+| 2 | A ^ B | 6 | A + B — sets **Cout** |
+| 3 | ~A | 7 | A − B — sets **A&lt;B** |
+
+**Zero** is valid for every operation. **Cout** belongs to the adder and
+**A&lt;B** to the subtractor, so both are qualified by the selected opcode and
+read 0 for every other operation instead of leaking a stale flag. Subtraction is
+two's complement (`A + ~B + 1`), which is why `A<B` is simply the inverted
+carry out of that adder.
 
 When a loaded circuit (example or imported JSON) has no `x`/`y` coordinates,
 the editor **auto-lays it out**: sources on the left, logic in the middle,

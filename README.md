@@ -58,7 +58,9 @@ Then open http://127.0.0.1:8000.
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
 
 Bundled examples: half adder, SR latch, 2-bit ripple counter, 4-bit register,
-4-bit adder, full adder (built from half-adder subcircuits), DMUX router.
+4-bit adder, full adder (built from half-adder subcircuits), DMUX router, and a
+4-bit ALU (eight operations selected by a 3-bit `Sel`, with zero, carry and
+less-than flags).
 
 ## API
 
