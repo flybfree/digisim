@@ -88,7 +88,7 @@ outside:
 
 ```json
 {
-  "version": "0.1.4",
+  "version": "0.1.5",
   "frozen": true,
   "can_quit": true,
   "static_dir": "/tmp/_MEI00017b36eSWAaf/digisim/server/static",

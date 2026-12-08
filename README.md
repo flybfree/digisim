@@ -32,8 +32,8 @@ inside. Nothing to install, no interpreter needed:
 Double-click it, or start it in a terminal to see its address:
 
 ```sh
-./digisim-0.1.4-linux-x86_64
-# digisim 0.1.4 — http://127.0.0.1:8737/
+./digisim-0.1.5-linux-x86_64
+# digisim 0.1.5 — http://127.0.0.1:8737/
 #   examples: /tmp/_MEI00017b36eSWAaf/examples   (its own bundled copy)
 #   press Ctrl+C, or Quit in the app, to stop
 ```
@@ -56,7 +56,7 @@ sha256sum -c CHECKSUMS.txt                        # Linux
 ```
 
 ```powershell
-Get-FileHash .\digisim-0.1.4-windows-x86_64.exe   # Windows: compare the hash
+Get-FileHash .\digisim-0.1.5-windows-x86_64.exe   # Windows: compare the hash
 ```
 
 ### First run
