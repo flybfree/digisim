@@ -90,7 +90,8 @@ pins. Unconnected inputs read low.
   it; with the strip focused, **arrow keys** nudge it (**Shift** for bigger
   steps, **Home** to reset). The height is remembered per browser. Expanding
   pays off on big circuits — the ALU records 80 signals, and the waveform shows
-  only as many lanes as fit.
+  only as many lanes as fit; **Fit rows** squeezes them all in. See
+  [Waveforms](#waveforms).
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU, 4-bit
   comparator, barrel shifter, universal shift register, 7-segment decoder.
@@ -179,6 +180,30 @@ Press **Run** to record. The waveform panel lists every output pin
 - Check/uncheck signals to show or hide their lanes.
 - Wheel to zoom time, drag to pan.
 - Bus lanes plot a value bar with `0x…` hex labels.
+
+### Seeing all the traces at once
+
+A big circuit records a lot of signals — the 4-bit ALU records 80 — and at the
+comfortable 26px row height that is 2100px of canvas, so you see a handful of
+traces and scroll for two thousand pixels to reach the rest. Three things fix
+that:
+
+- **Fit rows** (in the panel header) compresses the rows until every visible
+  trace is on screen at once, and grows the panel if anything still hangs below
+  the fold. Press it again to go back.
+- **Ctrl+wheel** over the plot zooms rows up and down (4px to 48px), keeping the
+  row under the cursor under the cursor. Plain wheel still zooms time.
+- **Hovering** names a trace: the row is highlighted, a cursor marks the sample,
+  and a badge reads `alu.add.sum = 0x5`. This matters when rows are too small to
+  carry their labels — below 11px the name column goes away and the plot reclaims
+  that space, and below 14px bus lanes drop their `0x…` labels.
+
+Row height is remembered per browser. Rows stop at 4px because below that the
+high and low levels land on the same pixel; measured at the floor they are still
+three device pixels apart, which is the least that reads as a waveform. If even
+that will not fit — 80 traces want about 350px of plot, and with the legend and
+tabs row about 460px of panel — the panel says so rather than quietly leaving
+traces below the fold: tick fewer signals, or make the window taller.
 
 ## Propagation delays
 

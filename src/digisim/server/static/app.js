@@ -17,6 +17,10 @@ import {
   EXAMPLES_KEY,
   parseExamples,
   serializeExamples,
+  WAVE_KEY,
+  WAVE_LANE_H_DEFAULT,
+  parseWave,
+  serializeWave,
 } from "./session.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -1047,6 +1051,10 @@ function applyPanel() {
     handle.setAttribute("aria-valuenow", String(panelHeight()));
   }
   editor.resize(); // the canvas box just changed height
+  // Fitted waveform rows are sized from the panel's viewport, so a panel resize
+  // has to re-solve them; the container's ResizeObserver will not fire because
+  // the waveform is content-height and its width did not change.
+  waveView?.render();
 }
 
 function savePanel() {
@@ -1232,6 +1240,82 @@ function wireExamplesBar() {
   if (toggle) toggle.onclick = () => setExamplesCollapsed(!examplesBar.collapsed);
 }
 
+// -- waveform rows -------------------------------------------------------------
+// Eighty signals at 26px a row is 2100px of canvas — about 6% of the traces on
+// screen at a time, and 2000px of scrolling for the rest. Rows can be compressed
+// to fit the panel ("Fit rows") or with Ctrl+wheel, and which is remembered.
+// The stored form is session.js's; waves.js clamps the height it actually draws.
+
+const wavePrefs = { laneH: WAVE_LANE_H_DEFAULT, fitted: false };
+
+function updateWaveFitButton() {
+  const btn = $("#wave-fit");
+  if (btn) btn.setAttribute("aria-pressed", String(wavePrefs.fitted));
+}
+
+function saveWavePrefs() {
+  try {
+    localStorage.setItem(WAVE_KEY, serializeWave(wavePrefs));
+  } catch {
+    // Full or unavailable storage: rows still zoom, they are just not remembered.
+  }
+}
+
+function restoreWavePrefs() {
+  let stored = null;
+  try {
+    stored = parseWave(localStorage.getItem(WAVE_KEY));
+  } catch {
+    stored = null;
+  }
+  if (stored) {
+    wavePrefs.laneH = stored.laneH;
+    wavePrefs.fitted = stored.fitted;
+  }
+  // Apply before persisting, so restoring does not write the value straight back.
+  if (wavePrefs.fitted) waveView.fitRows();
+  else waveView.setLaneHeight(wavePrefs.laneH);
+  updateWaveFitButton();
+  waveView.onLaneH = (laneH, fitted) => {
+    wavePrefs.laneH = laneH;
+    wavePrefs.fitted = fitted;
+    updateWaveFitButton();
+    saveWavePrefs();
+  };
+  // Rows have a legible floor, so "show all 80 traces" sometimes means the panel
+  // has to grow instead. The view measures how far it overhangs the panel, so
+  // this is exact; if the window cannot pay for it, say so rather than silently
+  // leaving traces below the fold.
+  waveView.onNeedHeight = (deficitPx, count) => {
+    const before = panelHeight();
+    const want = clampPanelHeight(before + deficitPx + 2, window.innerHeight, panelCeiling());
+    const givable = Math.max(0, want - before);
+    if (givable > 0) {
+      panel.expanded = false;
+      panel.height = want;
+      applyPanel(); // re-renders the waveform, which re-solves the fitted rows
+      savePanel();
+    }
+    // Grow as far as the window allows, then say honestly if that was not enough
+    // rather than leaving traces below the fold in silence.
+    if (deficitPx > givable + 2) {
+      flash(
+        `${count} traces need ${Math.round(deficitPx)}px more panel than this window can give ` +
+          `(${Math.round(givable)}px). Make the window taller, or tick fewer traces.`
+      );
+    }
+  };
+}
+
+function wireWaveRows() {
+  const btn = $("#wave-fit");
+  if (!btn) return;
+  btn.onclick = () => {
+    if (waveView.fitted) waveView.resetRows();
+    else waveView.fitRows();
+  };
+}
+
 async function init() {
   editor = new Editor($("#canvas"), {
     onStateChange: persist,
@@ -1260,6 +1344,9 @@ async function init() {
   });
   window.digisimClearSession = clearSession; // discard the autosave (for testing)
   waveView = new WaveformView($("#waveform"));
+  waveView.scroller = $("#waveform-section");
+  restoreWavePrefs();
+  wireWaveRows();
   buildPalette();
   $("#run").onclick = () => simulate(Number($("#steps").value) || 0, true);
   $("#step").onclick = () => simulate(1);

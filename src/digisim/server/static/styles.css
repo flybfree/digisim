@@ -324,6 +324,15 @@ body.panel-dragging canvas {
 #panel-expand[aria-expanded="true"] {
   color: var(--accent);
 }
+#wave-fit {
+  font-size: 0.75rem;
+  padding: 0.1rem 0.45rem;
+  color: var(--dim);
+}
+#wave-fit[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
 
 #bottom section {
   background: var(--panel);

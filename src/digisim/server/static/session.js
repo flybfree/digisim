@@ -122,3 +122,37 @@ export function parseExamples(raw) {
   if (typeof data.collapsed !== "boolean") return null;
   return { v: EXAMPLES_VERSION, collapsed: data.collapsed };
 }
+
+// -- waveform rows -------------------------------------------------------------
+// Eighty signals at 26px a row is 2100px of canvas, so rows can be compressed —
+// manually (Ctrl+wheel) or to fit the panel exactly. Which one is remembered.
+// The row height is validated here (a finite number) and clamped to a usable
+// range by waves.js when it is applied.
+
+export const WAVE_KEY = "digisim-wave";
+export const WAVE_VERSION = 1;
+export const WAVE_LANE_H_DEFAULT = 26;
+
+export function serializeWave(prefs) {
+  return JSON.stringify({
+    v: WAVE_VERSION,
+    laneH: Number.isFinite(prefs?.laneH) ? Math.round(prefs.laneH) : WAVE_LANE_H_DEFAULT,
+    fitted: !!prefs?.fitted,
+  });
+}
+
+// Parse a stored string into { v, laneH, fitted }, or null for anything unusable
+// so the caller falls back to the default rows rather than trusting the store.
+export function parseWave(raw) {
+  if (!raw) return null;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!data || data.v !== WAVE_VERSION) return null;
+  if (!Number.isFinite(data.laneH)) return null;
+  if (typeof data.fitted !== "boolean") return null;
+  return { v: WAVE_VERSION, laneH: data.laneH, fitted: data.fitted };
+}
