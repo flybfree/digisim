@@ -201,3 +201,71 @@ def test_alu_4bit_subtract_and_carry_cases():
     assert snap["result.out"] == 0
     assert snap["zero.out"] is True
     assert snap["lt.out"] is False
+
+
+def test_barrel_shifter_example():
+    """Every direction, shift amount and data pattern."""
+    circuit = Circuit.from_file(EXAMPLES / "barrel_shifter.json")
+    sim = Simulation(circuit)
+    for direction in (0, 1):
+        for shift in range(4):
+            for data in range(16):
+                circuit.set_input("d", data)
+                circuit.set_input("s", shift)
+                circuit.set_input("dir", direction)
+                sim.settle()
+                want = ((data << shift) & 0xF) if direction == 0 else data >> shift
+                got = circuit.signal_snapshot()["q.out"]
+                assert got == want, (
+                    f"dir={direction} shift={shift} data={data:#x}: {got:#x} != {want:#x}"
+                )
+
+
+def test_shift_register_modes():
+    """Hold / shift right / shift left / parallel load over one clock edge."""
+    HOLD, SHIFT_RIGHT, SHIFT_LEFT, LOAD = 0, 1, 2, 3
+
+    def model(mode, state, parallel, serial_right, serial_left):
+        if mode == LOAD:
+            return parallel
+        if mode == SHIFT_RIGHT:
+            return ((serial_right << 3) | (state >> 1)) & 0xF  # in at the MSB
+        if mode == SHIFT_LEFT:
+            return ((state << 1) | serial_left) & 0xF  # in at the LSB
+        return state
+
+    circuit = Circuit.from_file(EXAMPLES / "shift_register.json")
+    sim = Simulation(circuit)
+    for mode in range(4):
+        for state in range(16):
+            for parallel in (0b1100, 0b0011):
+                for serial_right in (0, 1):
+                    for serial_left in (0, 1):
+                        circuit.set_input("srg", serial_right)
+                        circuit.set_input("srl", serial_left)
+                        # Reach `state` with a load, then take one clock edge.
+                        circuit.set_input("p", state)
+                        circuit.set_input("m", LOAD)
+                        sim.run(2)
+                        assert circuit.signal_snapshot()["q.out"] == state
+                        circuit.set_input("p", parallel)
+                        circuit.set_input("m", mode)
+                        sim.run(2)
+                        got = circuit.signal_snapshot()["q.out"]
+                        want = model(mode, state, parallel, serial_right, serial_left)
+                        assert got == want, (
+                            f"mode={mode} state={state:04b} p={parallel:04b} "
+                            f"srg={serial_right} srl={serial_left}: {got:04b} != {want:04b}"
+                        )
+
+
+def test_shift_register_holds_across_idle_clocks():
+    circuit = Circuit.from_file(EXAMPLES / "shift_register.json")
+    sim = Simulation(circuit)
+    circuit.set_input("p", 0b1011)
+    circuit.set_input("m", 3)  # load
+    sim.run(2)
+    assert circuit.signal_snapshot()["q.out"] == 0b1011
+    circuit.set_input("m", 0)  # hold
+    sim.run(10)
+    assert circuit.signal_snapshot()["q.out"] == 0b1011

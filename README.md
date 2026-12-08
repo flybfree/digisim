@@ -70,6 +70,10 @@ Bundled examples:
   carry and less-than flags.
 - **4-bit comparator** — `A > B`, `A < B`, `A = B` from an MSB-priority
   bit cascade, exactly one flag asserted.
+- **Barrel shifter** — shifts a 4-bit value left or right by 0–3 in a single
+  step, built from a mux cascade.
+- **Universal shift register** — clocked hold / shift right / shift left /
+  parallel load, selected by two mode bits.
 
 ## API
 

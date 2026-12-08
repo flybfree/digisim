@@ -83,7 +83,20 @@ pins. Unconnected inputs read low.
   circuit**, **Import**, or loading an **Example** replaces it.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU, 4-bit
-  comparator.
+  comparator, barrel shifter, universal shift register.
+
+The **universal shift register** takes two `Mode` bits:
+
+| `Mode` | Behaviour on each clock edge |
+| --- | --- |
+| 0 | Hold (the clock is ignored) |
+| 1 | Shift right — `Serial in (R)` enters at the MSB |
+| 2 | Shift left — `Serial in (L)` enters at the LSB |
+| 3 | Parallel load from `Parallel in` |
+
+The **barrel shifter** shifts `Data` by `Shift` (0–3) in one step; `Dir` picks
+the direction (1 = right). It shifts both ways with a single set of stages by
+reversing the bit order, shifting left, and reversing back.
 
 The **4-bit ALU** picks its operation from the 3-bit `Sel` input:
 
