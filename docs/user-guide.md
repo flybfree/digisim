@@ -66,6 +66,11 @@ pins. Unconnected inputs read low.
   (distinctive shapes vs rectangles labelled `&`, `≥1`, `=1`, `1`); the
   choice is remembered.
 - **Export** downloads the circuit as JSON; **Import** loads a file.
+- **Autosave**: your work — the circuit, its subcircuit definitions, and
+  which subcircuit you have open — is saved to the browser
+  (`localStorage`) automatically after every change, so a page **reload
+  keeps exactly where you left off**. It's per-browser and local; **New
+  circuit**, **Import**, or loading an **Example** replaces it.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, DMUX router.
 

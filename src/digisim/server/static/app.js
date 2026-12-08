@@ -58,6 +58,12 @@ let editor = null;
 let waveView = null;
 let defStack = []; // subcircuit names currently open for editing
 
+// Autosave: the current circuit (+ which subcircuit is open) is mirrored to
+// localStorage on every committed edit so a refresh keeps your work.
+const SESSION_KEY = "digisim-session";
+const SESSION_VERSION = 1;
+let autosaveTimer = null;
+
 // -- API --------------------------------------------------------------------
 
 async function api(path, opts) {
@@ -89,6 +95,7 @@ async function persist() {
     circuit.subcircuits[defStack[defStack.length - 1]] = editor.circuit;
     showError("");
     editor.render();
+    scheduleAutosave();
     return;
   }
   circuit = editor.circuit;
@@ -105,11 +112,81 @@ async function persist() {
     if (editor.selected) showInspector(editor.selected);
     renderSubPalette();
     await refresh();
+    scheduleAutosave();
   } catch (err) {
     circuit = lastValid;
     editor.setCircuit(circuit);
     showError(String(err.message || err));
+    scheduleAutosave(); // keep the last circuit that actually validated
   }
+}
+
+// -- autosave (localStorage) -------------------------------------------------
+// Best-effort: silently does nothing when storage is unavailable (private
+// mode, quota). Debounced so a burst of edits (align, group drag, rapid
+// commits) coalesces into a single write of the settled circuit.
+
+function scheduleAutosave() {
+  if (autosaveTimer) clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(saveSession, 400);
+}
+
+function saveSession() {
+  autosaveTimer = null;
+  if (!circuit) return;
+  try {
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        v: SESSION_VERSION,
+        savedAt: Date.now(),
+        circuit,
+        defStack: [...defStack],
+      })
+    );
+  } catch {
+    /* storage unavailable or full — autosave is best-effort, ignore */
+  }
+}
+
+function clearSession() {
+  if (autosaveTimer) {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = null;
+  }
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    if (!data || data.v !== SESSION_VERSION || !data.circuit) return null;
+    const c = data.circuit;
+    if (!Array.isArray(c.components) || !Array.isArray(c.wires)) return null;
+    return data;
+  } catch {
+    return null; // corrupt entry — start clean
+  }
+}
+
+async function restoreSession() {
+  const data = loadSession();
+  if (!data) return false;
+  await loadCircuitData(data.circuit);
+  // Reopen whatever subcircuit the user was editing (bottom-up).
+  if (Array.isArray(data.defStack) && data.defStack.length) {
+    for (const name of data.defStack) {
+      if (circuit?.subcircuits?.[name]) enterDefEdit(name);
+    }
+    updateDefBar();
+  }
+  return true;
 }
 
 async function refresh() {
@@ -332,6 +409,7 @@ function enterDefEdit(name) {
   editor.fitToContent();
   updateDefBar();
   showError("");
+  scheduleAutosave();
 }
 
 async function exitDefEdit() {
@@ -346,6 +424,7 @@ async function exitDefEdit() {
     await persist(); // validates the whole circuit; reverts on error
     await refresh();
   }
+  scheduleAutosave(); // remember which subcircuit (if any) is now open
 }
 
 async function deleteSubcircuit() {
@@ -381,6 +460,7 @@ async function deleteSubcircuit() {
     await persist();
     await refresh();
   }
+  scheduleAutosave();
 }
 
 async function newSubcircuit() {
@@ -403,6 +483,7 @@ async function newSubcircuit() {
   circuit.subcircuits[name] = { components: [], wires: [] };
   enterDefEdit(name);
   renderSubPalette();
+  scheduleAutosave();
 }
 
 // -- panels ---------------------------------------------------------------------
@@ -453,6 +534,7 @@ async function toggleInput(inputId, value) {
     showError("");
     editor.setSignals(result.signals);
     renderOutputs(result.outputs);
+    scheduleAutosave();
   } catch (err) {
     showError(String(err.message || err));
   }
@@ -807,7 +889,17 @@ async function init() {
     onSelectionChange: updateAlignBar,
   });
   window.editor = editor; // for debugging and browser tests
-  window.digisimDebug = () => ({ defStack: [...defStack] });
+  window.digisimDebug = () => ({
+    defStack: [...defStack],
+    hasSession: (() => {
+      try {
+        return localStorage.getItem(SESSION_KEY) !== null;
+      } catch {
+        return false;
+      }
+    })(),
+  });
+  window.digisimClearSession = clearSession; // discard the autosave (for testing)
   waveView = new WaveformView($("#waveform"));
   buildPalette();
   $("#run").onclick = () => simulate(Number($("#steps").value) || 0);
@@ -853,6 +945,14 @@ async function init() {
     }
   } catch (err) {
     showError(String(err.message || err));
+  }
+
+  // Restore the autosaved session so a refresh keeps the user's work.
+  // Falls through silently to the empty canvas when there is nothing saved.
+  try {
+    await restoreSession();
+  } catch {
+    /* a bad session must never block startup */
   }
 }
 

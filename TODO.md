@@ -21,6 +21,7 @@
 - [x] Align/distribute tools for selected components (floating align bar)
 - [ ] Copy-able circuit JSON from the inspector (share/paste circuits
       without a file round-trip)
-- [ ] Save circuits to browser localStorage as autosave (survive a refresh)
+- [x] Save circuits to browser localStorage as autosave (survive a refresh —
+      includes subcircuit defs + the open def; debounced, best-effort)
 - [ ] Repo topics on GitHub: `simulator`, `digital-logic`, `fastapi`
       (`gh repo edit flybfree/digisim --add-topic …`)
