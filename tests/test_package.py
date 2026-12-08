@@ -96,7 +96,7 @@ def test_env_override_must_hold_a_circuit(tmp_path, monkeypatch):
 
     Silently falling back to the bundled set would be the confusing answer: the
     user asked for their own library and should see nothing rather than the
-    wrong twelve.
+    wrong thirteen.
     """
     empty = tmp_path / "not-a-library"
     empty.mkdir()
@@ -178,6 +178,38 @@ def test_entry_point_is_the_shared_serve_main(spec_text):
     assert "scripts" in spec_text and "entry.py" in spec_text
     entry = (ROOT / "scripts" / "entry.py").read_text()
     assert "from digisim.serve import main" in entry
+
+
+def _load_smoke():
+    """``scripts/smoke.py`` is a script, not an installed module."""
+    import importlib.util
+
+    path = ROOT / "scripts" / "smoke.py"
+    spec = importlib.util.spec_from_file_location("digisim_smoke", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_smoke_fetches_every_ui_asset():
+    """Every file the UI loads has to be on smoke.py's list.
+
+    The spec copies the whole ``static`` directory, so a new module ships whether
+    or not anyone remembers it — and a bundle that lost one would still pass
+    smoke, because smoke only proves the files it thinks about. That is the
+    exact question this repository asks of a bad download ("did it lose its
+    JavaScript?"), so the list cannot be allowed to drift behind the directory:
+    ``hierarchy.js`` shipped for a release unlisted, and the packaged editor
+    would have died on a failed module import with a green build.
+    """
+    static = ROOT / "src" / "digisim" / "server" / "static"
+    on_disk = sorted(p.name for p in static.iterdir() if p.suffix in {".js", ".css", ".html"})
+    assert sorted(_load_smoke().ASSETS) == on_disk
+
+
+def test_smoke_requires_the_hierarchy_example():
+    """The example that proves subcircuits survive the bundling."""
+    assert "ripple_adder_4bit" in _load_smoke().EXPECTED_EXAMPLES
 
 
 # --------------------------------------------------------------------------- #
@@ -398,7 +430,7 @@ def test_serve_actually_serves_and_stops_cleanly():
 
 
 def test_serve_examples_flag_overrides_the_bundled_circuits(tmp_path, monkeypatch):
-    """``--examples DIR`` reaches the API, replacing the bundled twelve.
+    """``--examples DIR`` reaches the API, replacing the bundled thirteen.
 
     The mechanism is the environment, published by :func:`serve` and read per
     request; the autouse fixture restores whatever the developer had.

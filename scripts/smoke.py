@@ -34,9 +34,9 @@ from digisim.serve import free_port  # noqa: E402
 
 #: Static assets fetched by the browser, not by Python. Each one is in the bundle
 #: only because digisim.spec says so, so each is worth a request.
-ASSETS = ("index.html", "styles.css", "app.js", "editor.js", "waves.js", "session.js", "layout.js")
+ASSETS = ("index.html", "styles.css", "app.js", "editor.js", "waves.js", "session.js", "layout.js", "hierarchy.js")
 #: The examples the Examples bar is useless without.
-EXPECTED_EXAMPLES = ("half_adder", "alu_4bit", "ripple_counter")
+EXPECTED_EXAMPLES = ("half_adder", "alu_4bit", "ripple_counter", "ripple_adder_4bit")
 STARTUP_TIMEOUT = 90.0  # a --onefile binary unpacks itself on first launch
 
 
@@ -86,7 +86,7 @@ def check(target: Path, *, expect_frozen: bool) -> list[str]:
     The binary is started from an empty temporary directory rather than the repo.
     That matters: :func:`digisim.paths.examples_dir` deliberately falls back to a
     checkout's ``examples/``, so run from the source tree a binary that bundles
-    *nothing* still reports 12 examples and passes every check below.
+    *nothing* still reports the checkout's examples and passes every check below.
     """
     notes: list[str] = []
     port = free_port()

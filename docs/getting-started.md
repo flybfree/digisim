@@ -77,7 +77,7 @@ fixed address, or `digisim serve --no-browser` where there is no browser. Then:
 5. Place parts from the palette (Sources / Gates / Memory / Bus / Sub), drag
    pin-to-pin to wire.
 
-The **Examples** bar along the bottom of the canvas holds the twelve bundled
+The **Examples** bar along the bottom of the canvas holds the thirteen bundled
 circuits; it collapses to a pill with **Alt+E** when you want the space back, and
 the bottom panel can be dragged taller (or **Alt+W**) when you want more
 waveform.

@@ -81,12 +81,12 @@ outside:
 
 ```json
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "frozen": true,
   "static_dir": "/tmp/_MEI00017b36eSWAaf/digisim/server/static",
   "static_ok": true,
   "examples_dir": "/tmp/_MEI00017b36eSWAaf/examples",
-  "examples": 12
+  "examples": 13
 }
 ```
 
