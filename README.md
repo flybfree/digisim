@@ -57,6 +57,7 @@ Then open http://127.0.0.1:8000.
 | Inspect | Click a component: label, value, width/bits, clock period, delay; **Truth table** |
 | Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values. Drag the strip above it, or **Alt+W**, to grow the panel |
+| See every trace | **Fit rows** in the waveform header squeezes all traces into the panel, growing it if needed; **Ctrl+wheel** zooms rows, and **hovering** names the trace when rows are too short to carry labels |
 | Examples bar | Click **▸ Examples** (or **Alt+E**) to collapse it to a pill and hand the canvas back; the choice is remembered |
 
 Bundled examples:
