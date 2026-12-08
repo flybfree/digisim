@@ -34,10 +34,14 @@ uv run pytest              # full suite (~75 tests, sub-second)
 uv run uvicorn digisim.server.app:app --reload --port 8765
 ```
 
-Static frontend files are served fresh, but the browser caches them —
-hard-reload (Ctrl+Shift+R) after editing JS. There is **no JS test
-framework**; UI changes are verified manually in the browser (open an
-example, exercise the feature, check the console is clean).
+Static frontend files are served with `Cache-Control: no-cache`, so the
+browser revalidates them on every load — an edited `editor.js` or
+`styles.css` appears on a **normal reload** (unchanged files come back as
+cheap `304`s via the built-in ETag). No hard-reload dance. Set
+`DIGISIM_CACHE_CONTROL="public, max-age=3600"` to opt into real caching when
+hosting digisim somewhere permanent. There is **no JS test framework**; UI
+changes are verified manually in the browser (open an example, exercise the
+feature, check the console is clean).
 
 `node --check src/digisim/server/static/*.js` catches JS syntax errors
 cheaply before loading the page.

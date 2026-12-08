@@ -24,6 +24,30 @@ STATIC_DIR = Path(__file__).parent / "static"
 EXAMPLES_DIR = Path(
     os.environ.get("DIGISIM_EXAMPLES", Path(__file__).resolve().parents[3] / "examples")
 )
+# Static assets always revalidate by default so edited JS/CSS reload without
+# a hard refresh. Set DIGISIM_CACHE_CONTROL (e.g. "public, max-age=3600") to
+# opt into real caching when serving digisim somewhere permanent.
+CACHE_CONTROL = os.environ.get("DIGISIM_CACHE_CONTROL", "no-cache")
+
+
+class RevalidatingStaticFiles(StaticFiles):
+    """Static files that the browser must revalidate on every load.
+
+    Browsers apply *heuristic* freshness to assets that carry no
+    ``Cache-Control`` header, which is why an edited ``editor.js`` or
+    ``styles.css`` kept getting served stale until a hard reload. Forcing
+    ``no-cache`` makes the browser ask every time; Starlette's built-in
+    ETag / Last-Modified turns unchanged files into cheap ``304``s and
+    hands back fresh bytes the moment they change. The header is set on
+    every file response — not just ``index.html`` — so it also covers the
+    ES-module graph (``app.js`` imports ``editor.js``/``waves.js``), which
+    a query string on the ``<script>`` tag alone would miss.
+    """
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = CACHE_CONTROL
+        return response
 
 
 class State:
@@ -152,4 +176,4 @@ def get_example(name: str) -> dict:
     return json.loads(path.read_text())
 
 
-app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+app.mount("/", RevalidatingStaticFiles(directory=STATIC_DIR, html=True), name="static")

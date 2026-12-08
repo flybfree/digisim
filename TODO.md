@@ -14,8 +14,9 @@
 
 ## Small fixes & polish
 
-- [ ] Auto-reload static assets in dev (cache-busting query strings on
-      `index.html` script tags, so no more hard-reload dance)
+- [x] Auto-reload static assets in dev — static mount sends `Cache-Control:
+      no-cache` so edited JS/CSS reload without a hard refresh (covers the
+      ES-module graph, not just `index.html`)
 - [x] Multi-select + marquee (shift-click toggles, marquee drag, group move)
 - [x] Align/distribute tools for selected components (floating align bar)
 - [ ] Copy-able circuit JSON from the inspector (share/paste circuits
