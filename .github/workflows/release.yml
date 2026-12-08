@@ -14,6 +14,16 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Publish an existing tag (leave empty when triggered by a tag push)"
+        required: false
+        default: ""
+      publish:
+        description: "Create/refresh the GitHub Release for the tag above"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -97,7 +107,13 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    # A tag push publishes. workflow_dispatch can too, which is the recovery path
+    # when a tag has already been built but publishing failed: re-running the
+    # original run replays the workflow file from the tagged commit, so a fixed
+    # workflow could otherwise never reach the tag it is meant to publish.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.publish == 'true')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -108,9 +124,26 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "refusing to publish a non-version tag: $TAG"; exit 1 ;;
+          esac
           ls -l artifacts
-          gh release create "$GITHUB_REF_NAME" \
-            --title "digisim $GITHUB_REF_NAME" \
-            --generate-notes \
-            artifacts/digisim-*
+          # --repo is required: this job checks out nothing, so gh has no git
+          # context to infer the repository from and fails with
+          # "fatal: not a git repository" without it.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $TAG already exists; refreshing its assets"
+            gh release upload "$TAG" artifacts/digisim-* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "digisim $TAG" \
+              --generate-notes \
+              artifacts/digisim-*
+          fi
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY"
