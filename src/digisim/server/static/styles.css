@@ -54,7 +54,17 @@ header h1 { margin: 0; font-size: 1.15rem; }
 }
 .palette-buttons { display: flex; gap: 0.3rem; flex-wrap: wrap; }
 
-.toolbar-right { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+/* Wraps like #toolbar does: the button group is wider than a narrow window,
+   and without this it forces the whole page sideways instead of breaking
+   (adding one more button was enough to tip it over). */
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  row-gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
 /* Toolbar toggles (Delays) read as engaged when accent-tinted. */
 .toolbar-right button.on { color: var(--accent); border-color: var(--accent); }
 .steps-label { color: var(--dim); font-size: 0.85rem; }
@@ -116,7 +126,9 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
-  min-height: 300px;
+  /* Keep in step with CANVAS_FLOOR in app.js, which uses this as the most the
+     bottom panel may steal. */
+  min-height: 180px;
 }
 
 #canvas { width: 100%; height: 100%; display: block; }
@@ -179,8 +191,13 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
   position: absolute;
   bottom: 0.6rem;
   left: 0.75rem;
+  /* Bounded so the last examples are reachable on a narrow window rather than
+     clipped by #canvas-wrap's overflow; the list wraps and the bar grows
+     upward, which _overlayInsets() measures, so nothing is ever hidden. */
+  right: 0.75rem;
+  max-width: calc(100% - 1.5rem);
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 0.4rem;
   font-size: 0.8rem;
   color: var(--dim);
@@ -189,7 +206,16 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
   border-radius: 6px;
   padding: 0.25rem 0.5rem;
 }
-#examples { list-style: none; display: flex; gap: 0.3rem; margin: 0; padding: 0; }
+#examples {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  min-width: 0; /* allow the list to shrink and wrap instead of overflowing */
+}
+#examples-bar > span:first-child { flex: none; }
 #examples button { font-size: 0.75rem; padding: 0.15rem 0.5rem; }
 
 /* These panels float over the canvas, so their padding and gaps must not eat
@@ -210,8 +236,62 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
   grid-template-columns: minmax(220px, 1fr) 2fr;
   gap: 1rem;
   padding: 0 1.25rem 0.9rem;
-  height: 230px;
-  min-height: 230px;
+  /* Resizable: app.js sets --bottom-h from the stored preference (session.js
+     owns the limits). The fallback is the height it shipped with, so the panel
+     still looks right if the script never runs. flex:none keeps the column
+     from squeezing it, so the height here is the height you get. */
+  height: var(--bottom-h, 230px);
+  flex: none;
+}
+
+/* Drag handle between the canvas and the bottom panel. */
+#bottom-resize {
+  flex: none;
+  height: 12px;
+  margin: 0 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: row-resize;
+  background: none;
+  border: 0;
+  padding: 0;
+  touch-action: none; /* let pointer events drive the drag on touch devices */
+}
+#bottom-resize .grip {
+  width: 46px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  transition: background 0.12s;
+}
+#bottom-resize:hover .grip,
+#bottom-resize:focus-visible .grip {
+  background: var(--accent);
+}
+#bottom-resize:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+/* While dragging: one cursor everywhere, no accidental text selection, and the
+   canvas must not swallow the pointer events the drag needs. */
+body.panel-dragging {
+  cursor: row-resize;
+  user-select: none;
+}
+body.panel-dragging canvas {
+  pointer-events: none;
+}
+
+#panel-expand {
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 0.1rem 0.45rem;
+  color: var(--dim);
+}
+#panel-expand[aria-expanded="true"] {
+  color: var(--accent);
 }
 
 #bottom section {

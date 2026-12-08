@@ -3,7 +3,18 @@
 import { Editor } from "./editor.js";
 import { WaveformView } from "./waves.js";
 import { autoLayout } from "./layout.js";
-import { SESSION_KEY, parseSession, serializeSession } from "./session.js";
+import {
+  SESSION_KEY,
+  parseSession,
+  serializeSession,
+  PANEL_KEY,
+  PANEL_DEFAULT_HEIGHT,
+  parsePanel,
+  serializePanel,
+  clampPanelHeight,
+  expandedPanelHeight,
+  panelLimits,
+} from "./session.js";
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -983,6 +994,183 @@ function updateAlignBar() {
   }
 }
 
+// -- bottom panel size ---------------------------------------------------------
+// The waveform / truth-table panel can be grown: drag the handle between it and
+// the canvas, or expand it to the ceiling with the button (Alt+W). Only the
+// normal height is remembered — "expanded" means "as tall as this window
+// currently allows", so it stays sensible when the window itself is resized.
+// Limits, parsing and clamping live in session.js.
+
+const panel = { height: PANEL_DEFAULT_HEIGHT, expanded: false };
+
+// The canvas needs a working minimum, and the panel can never take more than
+// what is left after the fixed chrome above it. Keep CANVAS_FLOOR in step with
+// #canvas-wrap's min-height in styles.css; without this ceiling the fraction
+// in session.js pushed the page into scrolling instead of shrinking the canvas.
+const CANVAS_FLOOR = 180;
+
+function panelCeiling() {
+  const vh = window.innerHeight || 800;
+  let chrome = 0;
+  for (const sel of ["header", "#toolbar", "#bottom-resize"]) {
+    const el = document.querySelector(sel);
+    if (el) chrome += el.getBoundingClientRect().height;
+  }
+  return vh - chrome - CANVAS_FLOOR - 28; // 28: #bottom's vertical padding
+}
+
+function panelHeight() {
+  const vh = window.innerHeight || 800;
+  const cap = panelCeiling();
+  return panel.expanded
+    ? expandedPanelHeight(vh, cap)
+    : clampPanelHeight(panel.height, vh, cap);
+}
+
+function applyPanel() {
+  document.documentElement.style.setProperty("--bottom-h", `${panelHeight()}px`);
+  const btn = $("#panel-expand");
+  if (btn) {
+    const on = panel.expanded;
+    btn.setAttribute("aria-expanded", String(on));
+    btn.innerHTML = on ? "&#x2921;" : "&#x2922;"; // squeeze / expand arrows
+    btn.title = on ? "Restore panel (Alt+W)" : "Expand panel (Alt+W)";
+  }
+  const handle = $("#bottom-resize");
+  if (handle) {
+    const { min, max } = panelLimits(window.innerHeight || 800, panelCeiling());
+    handle.setAttribute("aria-valuemin", String(min));
+    handle.setAttribute("aria-valuemax", String(max));
+    handle.setAttribute("aria-valuenow", String(panelHeight()));
+  }
+  editor.resize(); // the canvas box just changed height
+}
+
+function savePanel() {
+  try {
+    localStorage.setItem(PANEL_KEY, serializePanel(panel));
+  } catch {
+    // Full or unavailable storage: the panel still works, it is just not
+    // remembered next time — the same trade-off as the autosave session.
+  }
+}
+
+function restorePanel() {
+  let stored = null;
+  try {
+    stored = parsePanel(localStorage.getItem(PANEL_KEY));
+  } catch {
+    stored = null;
+  }
+  if (stored) {
+    panel.height = stored.height;
+    panel.expanded = stored.expanded;
+  }
+  applyPanel();
+}
+
+function setPanelExpanded(on) {
+  panel.expanded = !!on;
+  applyPanel();
+  savePanel();
+}
+
+function wirePanelResize() {
+  const handle = $("#bottom-resize");
+  if (!handle) return;
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try {
+      handle.setPointerCapture?.(e.pointerId); // keeps the drag alive off-element
+    } catch {
+      /* synthetic events can carry an inactive pointer id; the drag still works */
+    }
+    const startY = e.clientY;
+    const startHeight = panelHeight();
+    document.body.classList.add("panel-dragging");
+    const move = (ev) => {
+      panel.expanded = false; // taking over manually
+      // Dragging up grows the panel.
+      panel.height = clampPanelHeight(
+        startHeight - (ev.clientY - startY),
+        window.innerHeight,
+        panelCeiling()
+      );
+      applyPanel();
+    };
+    const stop = () => {
+      document.body.classList.remove("panel-dragging");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      savePanel(); // once, at the end — not on every frame
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+  });
+
+  handle.addEventListener("dblclick", () => {
+    panel.expanded = false;
+    panel.height = PANEL_DEFAULT_HEIGHT;
+    applyPanel();
+    savePanel();
+  });
+
+  // The handle is focusable, so the panel is resizable without a mouse:
+  // arrows nudge, Shift nudges further, Home resets, Enter toggles expanded.
+  handle.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 60 : 20;
+    let handled = true;
+    const clamp = (h) => clampPanelHeight(h, window.innerHeight, panelCeiling());
+    // Read the visible height *before* dropping out of expanded, otherwise the
+    // nudge would start from the stored height and jump.
+    const current = panelHeight();
+    if (e.key === "ArrowUp") {
+      panel.expanded = false;
+      panel.height = clamp(current + step);
+    } else if (e.key === "ArrowDown") {
+      panel.expanded = false;
+      panel.height = clamp(current - step);
+    } else if (e.key === "Home") {
+      panel.expanded = false;
+      panel.height = clamp(PANEL_DEFAULT_HEIGHT);
+    } else if (e.key === "Enter" || e.key === " ") {
+      setPanelExpanded(!panel.expanded);
+    } else {
+      handled = false;
+    }
+    if (handled) {
+      e.preventDefault();
+      e.stopPropagation(); // Space belongs to the handle, not the editor's pan
+      applyPanel();
+      savePanel();
+    }
+  });
+
+  $("#panel-expand").onclick = () => setPanelExpanded(!panel.expanded);
+
+  window.addEventListener("keydown", (e) => {
+    const tag = (e.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    const key = (e.key || "").toLowerCase();
+    if (e.altKey && !e.ctrlKey && !e.metaKey && key === "w") {
+      e.preventDefault();
+      setPanelExpanded(!panel.expanded);
+    } else if (e.shiftKey && !e.ctrlKey && !e.metaKey && key === "f") {
+      // Resizing the panel can push the circuit out of the canvas, so getting
+      // it all back in view has to be one keystroke away.
+      e.preventDefault();
+      editor.fitToContent();
+    }
+  });
+
+  // Resizing the window moves the ceiling, so re-apply to stay inside limits.
+  window.addEventListener("resize", applyPanel);
+}
+
 async function init() {
   editor = new Editor($("#canvas"), {
     onStateChange: persist,
@@ -1051,6 +1239,9 @@ async function init() {
   };
   $("#tab-waveform").onclick = () => showDataTab("waveform");
   $("#tab-truth").onclick = showTruthTable;
+  $("#fit").onclick = () => editor.fitToContent();
+  restorePanel();
+  wirePanelResize();
   window.addEventListener("resize", () => editor.resize());
 
   try {

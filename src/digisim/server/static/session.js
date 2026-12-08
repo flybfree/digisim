@@ -33,3 +33,65 @@ export function parseSession(raw) {
   if (!Array.isArray(data.defStack)) return null;
   return data;
 }
+
+// -- bottom panel geometry -----------------------------------------------------
+// The waveform / truth-table panel can be dragged taller or collapsed, and the
+// choice is remembered between sessions. Pure helpers live here (no DOM, no
+// localStorage) so the parsing and clamping are unit-testable; app.js owns the
+// reading, writing and the actual resizing.
+
+export const PANEL_KEY = "digisim-panel";
+export const PANEL_VERSION = 1;
+export const PANEL_MIN_HEIGHT = 120; // below this the panel is useless
+export const PANEL_DEFAULT_HEIGHT = 230; // the height it shipped with
+export const PANEL_MAX_FRACTION = 0.72; // never starve the canvas completely
+
+// Allowed heights for a given viewport. The ceiling is a fraction of the
+// window so a tall panel can always leave the canvas something to work with.
+// Callers may pass maxOverride (measured from the live page) to impose a
+// tighter ceiling — the fraction alone cannot know how much chrome is above
+// the panel.
+export function panelLimits(viewportHeight, maxOverride) {
+  const vh = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 800;
+  const min = PANEL_MIN_HEIGHT;
+  const fractionMax = Math.max(min, Math.floor(vh * PANEL_MAX_FRACTION));
+  const cap = Number.isFinite(maxOverride) ? Math.max(min, Math.min(fractionMax, maxOverride)) : fractionMax;
+  return { min, max: cap };
+}
+
+export function clampPanelHeight(height, viewportHeight, maxOverride) {
+  const { min, max } = panelLimits(viewportHeight, maxOverride);
+  const want = Number.isFinite(height) ? Math.round(height) : PANEL_DEFAULT_HEIGHT;
+  return Math.min(max, Math.max(min, want));
+}
+
+// "Expanded" is not a stored height: it means the ceiling for the current
+// window, so it stays sensible when the browser is resized or maximised.
+export function expandedPanelHeight(viewportHeight, maxOverride) {
+  return panelLimits(viewportHeight, maxOverride).max;
+}
+
+export function serializePanel(prefs) {
+  return JSON.stringify({
+    v: PANEL_VERSION,
+    height: clampPanelHeight(prefs?.height),
+    expanded: !!prefs?.expanded,
+  });
+}
+
+// Parse a stored string into { v, height, expanded }, or null for anything
+// unusable (absent, corrupt, wrong version, junk fields) so the caller can
+// fall back to the shipped defaults rather than trusting the store.
+export function parsePanel(raw) {
+  if (!raw) return null;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!data || data.v !== PANEL_VERSION) return null;
+  if (!Number.isFinite(data.height)) return null;
+  if (typeof data.expanded !== "boolean") return null;
+  return { v: PANEL_VERSION, height: data.height, expanded: data.expanded };
+}

@@ -28,6 +28,7 @@
       <button id="run">Run</button>
       <button id="step">Step</button>
       <button id="reset">Reset</button>
+      <button id="fit" title="Fit the whole circuit in view (Shift+F)">Fit</button>
       <button id="truth">Truth table</button>
       <button id="export">Export</button>
       <button id="import">Import</button>
@@ -70,6 +71,11 @@
     </div>
   </main>
 
+  <div id="bottom-resize" role="separator" aria-orientation="horizontal" tabindex="0"
+       title="Drag to resize the panel · double-click to reset">
+    <span class="grip" aria-hidden="true"></span>
+  </div>
+
   <div id="bottom">
     <section id="outputs-section">
       <h2>Outputs</h2>
@@ -80,6 +86,8 @@
       <div class="section-head">
         <button id="tab-waveform" class="tab active">Waveform</button>
         <button id="tab-truth" class="tab">Truth table</button>
+        <span class="spacer"></span>
+        <button id="panel-expand" title="Expand panel (Alt+W)" aria-expanded="false">&#x2922;</button>
       </div>
       <div id="waveform"></div>
       <div id="truth-table" hidden></div>

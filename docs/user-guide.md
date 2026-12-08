@@ -59,6 +59,9 @@ pins. Unconnected inputs read low.
 
 - **Run** advances N **Steps**; **Step** advances one; **Reset** returns to
   power-on state (inputs keep their values).
+- **Fit** (`Shift+F`) reframes the canvas so the whole circuit is visible.
+  Handy after growing the bottom panel, which takes height away from the
+  canvas.
 - **Truth table** enumerates the circuit's 1-bit inputs (max 6; bus inputs
   hold their current value).
 - **New sub** creates a subcircuit definition and enters its editor.
@@ -81,6 +84,13 @@ pins. Unconnected inputs read low.
   (`localStorage`) automatically after every change, so a page **reload
   keeps exactly where you left off**. It's per-browser and local; **New
   circuit**, **Import**, or loading an **Example** replaces it.
+- **Waveform / truth table** (bottom right): drag the strip between the canvas
+  and the panel to resize it, or press **⤢** (or **Alt+W**) to expand it as far
+  as it can go without starving the canvas. **Double-click** the strip resets
+  it; with the strip focused, **arrow keys** nudge it (**Shift** for bigger
+  steps, **Home** to reset). The height is remembered per browser. Expanding
+  pays off on big circuits — the ALU records 80 signals, and the waveform shows
+  only as many lanes as fit.
 - **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
   4-bit register, 4-bit adder, full adder, DMUX router, 4-bit ALU, 4-bit
   comparator, barrel shifter, universal shift register, 7-segment decoder.

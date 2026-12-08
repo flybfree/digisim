@@ -51,11 +51,12 @@ Then open http://127.0.0.1:8000.
 | Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`), or the toolbar buttons |
 | Cancel | Right-click or `Esc` (dismisses a pending wire first, then placement/selection) |
 | Simulate | **Run** (N steps), **Step** (1 step), **Reset** |
+| Fit in view | **Fit** button or `Shift+F` — reframe after growing the bottom panel |
 | Gate symbols | **Shapes** button toggles ANSI/IEEE Std 91 styles: distinctive shapes (D-AND, crescent OR, bubbled NOT…) ↔ ANSI boxes (`&`, `≥1`, `=1`) |
 | Propagation delays | **Delays** button turns on per-component **Delay** (in steps) — ripple, hazards and ring oscillators become visible; off by default |
 | Inspect | Click a component: label, value, width/bits, clock period, delay; **Truth table** |
 | Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
-| Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values |
+| Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values. Drag the strip above it, or **Alt+W**, to grow the panel |
 
 Bundled examples:
 

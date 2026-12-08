@@ -5,6 +5,14 @@ import {
   serializeSession,
   SESSION_VERSION,
   SESSION_KEY,
+  PANEL_VERSION,
+  PANEL_MIN_HEIGHT,
+  PANEL_DEFAULT_HEIGHT,
+  parsePanel,
+  serializePanel,
+  clampPanelHeight,
+  expandedPanelHeight,
+  panelLimits,
 } from "../session.js";
 
 const circuit = {
@@ -47,4 +55,70 @@ test("serializeSession -> parseSession round-trips", () => {
 test("serializeSession tolerates a missing defStack", () => {
   const back = parseSession(serializeSession(circuit));
   assert.deepEqual(back.defStack, []);
+});
+
+// -- bottom panel preferences --------------------------------------------------
+
+test("panelLimits scale with the viewport but never invert", () => {
+  assert.deepEqual(panelLimits(1000), { min: PANEL_MIN_HEIGHT, max: 720 });
+  // A window shorter than the minimum still gives a usable, non-inverted range.
+  const tiny = panelLimits(100);
+  assert.equal(tiny.min, PANEL_MIN_HEIGHT);
+  assert.ok(tiny.max >= tiny.min);
+  assert.deepEqual(panelLimits(undefined), panelLimits(800), "missing viewport falls back");
+});
+
+test("clampPanelHeight keeps the panel between the limits", () => {
+  assert.equal(clampPanelHeight(400, 1000), 400);
+  assert.equal(clampPanelHeight(10, 1000), PANEL_MIN_HEIGHT, "too small -> min");
+  assert.equal(clampPanelHeight(99999, 1000), 720, "too big -> max");
+  assert.equal(clampPanelHeight(400.6, 1000), 401, "rounded");
+});
+
+test("clampPanelHeight ignores junk rather than trusting the caller", () => {
+  for (const junk of [undefined, null, NaN, "tall", {}, []]) {
+    assert.equal(clampPanelHeight(junk, 1000), PANEL_DEFAULT_HEIGHT, String(junk));
+  }
+});
+
+test("expandedPanelHeight is the ceiling for the current window", () => {
+  assert.equal(expandedPanelHeight(1000), panelLimits(1000).max);
+});
+
+test("serializePanel -> parsePanel round-trips", () => {
+  const saved = serializePanel({ height: 400, expanded: true });
+  assert.deepEqual(parsePanel(saved), { v: PANEL_VERSION, height: 400, expanded: true });
+  assert.deepEqual(parsePanel(serializePanel({ height: 200 })), {
+    v: PANEL_VERSION, height: 200, expanded: false,
+  });
+});
+
+test("parsePanel rejects anything the UI should not trust", () => {
+  const bad = [
+    null,
+    "",
+    "not json",
+    "[]",
+    "null",
+    JSON.stringify({ v: 99, height: 300, expanded: false }), // wrong version
+    JSON.stringify({ height: 300, expanded: false }), // no version
+    JSON.stringify({ v: PANEL_VERSION, height: "300", expanded: false }), // junk height
+    JSON.stringify({ v: PANEL_VERSION, height: null, expanded: false }),
+    JSON.stringify({ v: PANEL_VERSION, height: 300 }), // expanded must be explicit
+    JSON.stringify({ v: PANEL_VERSION, height: 300, expanded: "yes" }),
+  ];
+  for (const raw of bad) {
+    assert.equal(parsePanel(raw), null, `should reject ${String(raw)}`);
+  }
+});
+
+test("a measured ceiling can tighten the fraction bound", () => {
+  // The window is tall enough for 720, but the live page only has room for 400
+  // once the header, toolbar and canvas minimum are accounted for.
+  assert.equal(panelLimits(1000, 400).max, 400);
+  assert.equal(panelLimits(1000, 9999).max, 720, "never exceeds the fraction bound");
+  assert.equal(panelLimits(1000, 50).max, PANEL_MIN_HEIGHT, "never below the floor");
+  assert.equal(clampPanelHeight(600, 1000, 400), 400);
+  assert.equal(expandedPanelHeight(1000, 400), 400);
+  assert.equal(expandedPanelHeight(1000, undefined), 720, "no override -> fraction bound");
 });
