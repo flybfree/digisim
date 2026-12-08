@@ -23,5 +23,4 @@
       paste circuits without a file round-trip, with a paste-box fallback)
 - [x] Save circuits to browser localStorage as autosave (survive a refresh —
       includes subcircuit defs + the open def; debounced, best-effort)
-- [ ] Repo topics on GitHub: `simulator`, `digital-logic`, `fastapi`
-      (`gh repo edit flybfree/digisim --add-topic …`)
+- [x] Repo topics on GitHub: `simulator`, `digital-logic`, `fastapi`
