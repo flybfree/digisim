@@ -97,7 +97,7 @@ pins. Unconnected inputs read low.
   only as many lanes as fit; **Fit rows** squeezes them all in. See
   [Waveforms](#waveforms).
 - **Hide panels** (right end of that strip, or **Alt+B**): puts away both the
-  outputs and the waveform / truth table so the canvas gets the room. **Show
+  I/O status panel and the waveform / truth table so the canvas gets the room. **Show
   panels** brings them back at the same size, as does asking for the **Truth
   table**. The input controls live in that panel too, so they hide with it. The
   choice is remembered per browser.
@@ -170,7 +170,7 @@ arrange freely; explicit coordinates are always respected.
 
 ## Driving inputs
 
-The **Outputs** panel lists every `Input` component above the output table.
+The **I/O Status** panel lists every `Input` component above the output table.
 
 - **1-bit input** — a checkbox.
 - **Bus input** — one button per bit, MSB on the left, plus the numeric field.

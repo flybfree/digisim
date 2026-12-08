@@ -66,7 +66,7 @@ Unconnected input pins read **low**.
 | --- | --- | --- | --- |
 | `input` | out | `width` (int ≥ 1, default 1) | Primary input; the web Inputs panel (checkbox, or per-bit buttons plus a number for a bus) or `POST /api/simulate`'s `inputs` map drive `id.out`. Width > 1 makes it a bus input, and values are masked to `width` like a `constant` |
 | `constant` | out | `value` (int or bool, default 0), `width` | Always this value. Values are **masked to `width`**, so `value: 20` at `width: 4` reads 4, not an error |
-| `output` | in | `width` | Observable sink; appears in outputs panel / waveforms / truth table |
+| `output` | in | `width` | Observable sink; appears in I/O Status panel / waveforms / truth table |
 | `clock` | out | `period` (int ≥ 2, default 2) | Square wave, starts low; high for the second half of each `period`-step cycle (`(time // (period//2)) % 2 == 1`) |
 
 ## Combinational gates
@@ -159,7 +159,7 @@ shows hex. The engine only requires ≥ 1; the editor's inspector clamps
 - Instances reference the definition: `{"type": "sub", "def": "half_adder"}`.
 - A driven port becomes a wire passthrough during flattening; undriven input
   ports read low. Output ports stay observable as `instance.port`
-  (`ha1/sum` in waveforms and the outputs panel).
+  (`ha1/sum` in waveforms and the I/O Status panel).
 - Definitions may nest (a definition's body may itself have `subcircuits`).
 - Errors at load: unknown `def` name, recursive definitions
   (`subcircuit cycle: a -> b -> a`), wires touching nonexistent pins, and a
