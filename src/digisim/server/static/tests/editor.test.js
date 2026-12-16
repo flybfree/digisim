@@ -399,3 +399,15 @@ test("clicking a switch flips its bit; dragging the bank does not", () => {
   ed._onMouseUp(away);
   assert.equal(flips.length, 1);
 });
+
+test("a wire leaving a subcircuit carries the block's output signal", () => {
+  const ed = makeEditor({
+    name: "t",
+    components: [comp("u", "sub", 0, 0, { def: "d" }), comp("led", "led_8", 10, 0)],
+    wires: [{ from: ["u", "y"], to: ["led", "b7"] }],
+    subcircuits: { d: { components: [{ id: "y", type: "output" }], wires: [] } },
+  });
+  ed.setSignals({ "u/y.out": true });
+  assert.equal(ed.signalFor("u", "y"), true);
+  assert.equal(ed.pinDisplayValue(ed.circuit.components[1], "in", "b7"), true);
+});

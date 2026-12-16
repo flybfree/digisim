@@ -670,7 +670,11 @@ export class Editor {
 
   signalFor(compId, pin) {
     const key = `${compId}.${pin}`;
-    return key in this.signals ? this.signals[key] : null;
+    if (key in this.signals) return this.signals[key];
+    // A subcircuit's output is reported by the port component flattened inside
+    // it, "<instance>/<port>", not by the instance itself.
+    const port = `${compId}/${pin}.out`;
+    return port in this.signals ? this.signals[port] : null;
   }
 
   // -- hit testing ----------------------------------------------------------
