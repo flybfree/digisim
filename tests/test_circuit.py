@@ -1,7 +1,10 @@
+import re
 from pathlib import Path
 
 import pytest
 
+from digisim.core import HEX_SEGMENTS
+from digisim.sim import Simulation
 from digisim.circuit import Circuit
 from digisim.core import CircuitError
 
@@ -79,3 +82,41 @@ def test_positions_round_trip():
     again = Circuit.from_json(data)
     assert again.component("g").x == 3.0
     assert again.component("g").y == 4.0
+
+def test_seven_segment_display_follows_its_inputs():
+    data = {
+        "components": [
+            {"id": "one", "type": "constant", "value": 1},
+            {"id": "disp", "type": "seven_seg"},
+        ],
+        "wires": [{"from": ["one", "out"], "to": ["disp", "b"]}],
+    }
+    circuit = Circuit.from_json(data)
+    Simulation(circuit).settle()
+    display = circuit.component("disp")
+    assert display.segments == {pin: pin == "b" for pin in display.input_pins}
+    assert not any(key.startswith("disp.") for key in circuit.signal_snapshot())
+    assert circuit.to_json()["components"][1]["type"] == "seven_seg"
+
+
+@pytest.mark.parametrize("value", range(16))
+def test_hex_display_decodes_its_bus_input(value):
+    circuit = Circuit.from_json(
+        {
+            "components": [
+                {"id": "n", "type": "constant", "width": 4, "value": value},
+                {"id": "disp", "type": "seven_seg_hex"},
+            ],
+            "wires": [{"from": ["n", "out"], "to": ["disp", "in"]}],
+        }
+    )
+    Simulation(circuit).settle()
+    shown = circuit.component("disp").segments
+    assert "".join(s for s in "abcdefg" if shown[s]) == HEX_SEGMENTS[value]
+    assert shown["dp"] is False
+
+
+def test_hex_tables_match_between_engine_and_canvas():
+    source = Path(__file__).parents[1] / "src/digisim/server/static/segments.js"
+    table = source.read_text(encoding="utf-8").split("HEX_SEGMENTS = [")[1]
+    assert tuple(re.findall(r'"([a-g]+)"', table.split("]")[0])) == HEX_SEGMENTS

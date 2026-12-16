@@ -254,6 +254,56 @@ class Output(Component):
         return {"width": self.width} if self.width != 1 else {}
 
 
+class SevenSegment(Component):
+    """A raw seven-segment LED display: one 1-bit input per LED, no outputs.
+
+    It does no decoding, so showing a number takes a decoder circuit in front
+    of it. Segments are active high and named ``a``..``g`` in the usual order
+    (``a`` on top, then clockwise to ``f``, with ``g`` across the middle);
+    ``dp`` is the decimal point. An unwired LED stays dark.
+    """
+
+    type = "seven_seg"
+    input_pins: tuple[str, ...] = ("a", "b", "c", "d", "e", "f", "g", "dp")
+    output_pins: tuple[str, ...] = ()
+
+    @property
+    def segments(self) -> dict[str, bool]:
+        return {pin: bool(self.inputs[pin]) for pin in self.input_pins}
+
+    def evaluate(self, time: int) -> dict[str, Value]:
+        return {}
+
+
+# Segments lit for each hex digit 0..F (b and d are drawn lower case).
+# ``segments.js`` holds the same table for the canvas.
+HEX_SEGMENTS = (
+    "abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc",
+    "abcdefg", "abcdfg", "abcefg", "cdefg", "adef", "bcdeg", "adefg", "aefg",
+)
+
+
+class HexDisplay(SevenSegment):
+    """A seven-segment display with a built-in decoder.
+
+    Takes a 4-bit number on ``in`` and shows it as a hex digit 0..F, plus the
+    1-bit decimal point ``dp``.
+    """
+
+    type = "seven_seg_hex"
+    input_pins = ("in", "dp")
+
+    @property
+    def segments(self) -> dict[str, bool]:
+        lit = HEX_SEGMENTS[_bits_to_int(self.inputs["in"])]
+        states = {name: name in lit for name in "abcdefg"}
+        states["dp"] = bool(self.inputs["dp"])
+        return states
+
+    def pin_width(self, kind: str, pin: str) -> int:
+        return 4 if pin == "in" else 1
+
+
 @dataclass
 class Wire:
     """A connection from one component's output pin to another's input pin."""

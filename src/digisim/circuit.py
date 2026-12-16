@@ -10,8 +10,10 @@ from digisim.core import (
     CircuitError,
     Component,
     Constant,
+    HexDisplay,
     Input,
     Output,
+    SevenSegment,
     Wire,
     _bits_to_int,
 )
@@ -27,6 +29,8 @@ COMPONENT_TYPES: dict[str, type[Component]] = {
     **BUS_TYPES,
     "input": Input,
     "output": Output,
+    "seven_seg": SevenSegment,
+    "seven_seg_hex": HexDisplay,
     "constant": Constant,
     "clock": ClockComponent,
 }
@@ -176,6 +180,10 @@ class Circuit:
     @property
     def output_components(self) -> list[Output]:
         return [c for c in self.components if isinstance(c, Output)]
+
+    @property
+    def display_components(self) -> list[SevenSegment]:
+        return [c for c in self.components if isinstance(c, SevenSegment)]
 
     def component(self, comp_id: str) -> Component:
         try:

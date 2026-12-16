@@ -7,6 +7,19 @@
 
 import { fitView } from "./layout.js";
 import { portNames } from "./hierarchy.js";
+import {
+  DISPLAY_TAG,
+  DP_DOT,
+  HEX_DISPLAY,
+  HEX_SEGMENTS,
+  isDisplay,
+  RAW_DISPLAY,
+  SEGMENT_BOX,
+  SEGMENT_LINES,
+  SEGMENT_NAMES,
+  SEGMENT_OFF,
+  SEGMENT_ON,
+} from "./segments.js";
 
 const GRID = 20; // world px per grid cell
 const PIN_HIT = 9; // screen px pin dot size reference
@@ -17,6 +30,8 @@ const DRAG_THRESHOLD = 4; // screen px before a press becomes a drag
 export const PINS = {
   input: { in: [], out: ["out"] },
   output: { in: ["in"], out: ["out"] },
+  [RAW_DISPLAY]: { in: [...SEGMENT_NAMES, "dp"], out: [] },
+  [HEX_DISPLAY]: { in: ["in", "dp"], out: [] },
   constant: { in: [], out: ["out"] },
   clock: { in: [], out: ["out"] },
   and: { in: ["a", "b"], out: ["out"] },
@@ -82,6 +97,8 @@ export function busPinsFor(comp, defs) {
     return set;
   }
   switch (comp.type) {
+    case HEX_DISPLAY:
+      return new Set(["in"]);
     case "merge":
       return new Set(["out"]);
     case "split":
@@ -109,6 +126,7 @@ export function busPinsFor(comp, defs) {
 }
 
 export function pinWidthFor(comp, pin, defs) {
+  if (comp.type === HEX_DISPLAY) return pin === "in" ? 4 : 1;
   if (comp.type === "sub") {
     const inner = (defs?.[comp.def]?.components || []).find((c) => c.id === pin);
     return inner?.width ?? 1;
@@ -161,6 +179,9 @@ const FALLBACK_LABEL = {
 
 function compSize(type) {
   // [width, height] in grid cells
+  // Tall enough that eight pin capture circles do not overlap.
+  if (type === RAW_DISPLAY) return [5.5, 8.2];
+  if (type === HEX_DISPLAY) return [5.5, 5];
   if (type === "not" || type === "buff") return [2.5, 2];
   if (type === "jk_ff" || type === "sr_ff") return [3, 3.2];
   if (["d_ff", "t_ff"].includes(type)) return [3, 2.6];
@@ -1306,7 +1327,9 @@ export class Editor {
       ctx.fillStyle = comp.type === "sub" ? "#222a36" : COLORS.body;
       ctx.fill();
       ctx.lineWidth = selected ? 2 : 1;
-      ctx.strokeStyle = selected ? COLORS.selected : COLORS.border;
+      // A blue outline sets the auto-decoding display apart at any zoom.
+      const idle = comp.type === HEX_DISPLAY ? COLORS.busOn : COLORS.border;
+      ctx.strokeStyle = selected ? COLORS.selected : idle;
       ctx.stroke();
     }
     if (selected) {
@@ -1362,6 +1385,11 @@ export class Editor {
         }
         const shown = width > 1 ? `${display} (0x${Number(display).toString(16)})` : display ? "1" : "0";
         ctx.fillText(`${label} = ${shown}`, s.x + sw / 2, s.y + sh / 2);
+      } else if (isDisplay(comp.type)) {
+        // Above the box: the digit fills the body.
+        if (comp.label) {
+          ctx.fillText(comp.label, s.x + sw / 2, s.y - 7 * this.camera.zoom);
+        }
       } else if (comp.type === "clock") {
         ctx.fillText(label, s.x + sw / 2, s.y + sh * 0.3);
         this._drawClockIcon(s.x, s.y + sh * 0.45, sw, sh * 0.4);
@@ -1410,8 +1438,50 @@ export class Editor {
       }
     }
 
+    // Drawn at every zoom level: the digit is the point of the part.
+    if (isDisplay(comp.type)) this._drawSegments(comp, s, sw, sh);
+
     // Pins
     this._drawPins(comp, s, sw, sh);
+  }
+
+  _drawSegments(comp, s, sw, sh) {
+    const ctx = this.ctx;
+    const unit = Math.min((sh * 0.7) / SEGMENT_BOX.h, (sw * 0.55) / SEGMENT_BOX.w);
+    // Right of centre, clear of the pin names on the left edge.
+    const x = s.x + sw * 0.62 - (SEGMENT_BOX.w * unit) / 2;
+    // The strip below the digit holds the tag saying which part this is.
+    const y = s.y + (sh * 0.86 - SEGMENT_BOX.h * unit) / 2;
+    const on = (name) => this.pinDisplayValue(comp, "in", name) === true;
+    let lit = on;
+    if (comp.type === HEX_DISPLAY) {
+      // Unwired reads as zero, as it does in the engine.
+      const value = Number(this.pinDisplayValue(comp, "in", "in") ?? 0);
+      lit = (name) => HEX_SEGMENTS[value & 15].includes(name);
+    }
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineWidth = unit * 1.3;
+    for (const name of SEGMENT_NAMES) {
+      const [x1, y1, x2, y2] = SEGMENT_LINES[name];
+      ctx.beginPath();
+      ctx.moveTo(x + x1 * unit, y + y1 * unit);
+      ctx.lineTo(x + x2 * unit, y + y2 * unit);
+      ctx.strokeStyle = lit(name) ? SEGMENT_ON : SEGMENT_OFF;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x + DP_DOT.x * unit, y + DP_DOT.y * unit, DP_DOT.r * unit, 0, Math.PI * 2);
+    ctx.fillStyle = on("dp") ? SEGMENT_ON : SEGMENT_OFF;
+    ctx.fill();
+    if (this.camera.zoom > 0.6) {
+      ctx.fillStyle = comp.type === HEX_DISPLAY ? COLORS.busOn : COLORS.dim;
+      ctx.font = `${Math.max(7, 8 * this.camera.zoom)}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(DISPLAY_TAG[comp.type], s.x + sw * 0.6, s.y + sh - 8 * this.camera.zoom);
+    }
+    ctx.restore();
   }
 
   _drawClockIcon(x, y, w, h) {

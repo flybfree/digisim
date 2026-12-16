@@ -316,6 +316,8 @@ def test_seven_segment_example():
             else ""  # not a BCD code
         )
         assert lit == want, f"input {digit}: lit {lit!r}, want {want!r}"
+        shown = circuit.component("disp").segments
+        assert "".join(seg for seg in "abcdefg" if shown[seg]) == want
 
 
 def test_alu_4bit_shift_operations():

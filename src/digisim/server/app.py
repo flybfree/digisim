@@ -104,6 +104,17 @@ def _response(sim: Simulation) -> dict:
             }
             for c in circuit.output_components
         ],
+        # Displays have no output pins, so their state is reported here rather
+        # than in ``signals``.
+        "displays": [
+            {
+                "id": c.id,
+                "label": c.label,
+                "type": c.type,
+                "segments": c.segments,
+            }
+            for c in circuit.display_components
+        ],
         "signals": circuit.signal_snapshot(),
         "waveform": {
             "signals": sim.recorder.signals(),

@@ -144,7 +144,7 @@ Bundled examples:
 - **Universal shift register** — clocked hold / shift right / shift left /
   parallel load, selected by two mode bits.
 - **7-segment decoder** — BCD digit to seven segment outputs, drawn as a
-  decoder plus an AND array and an OR plane; codes above 9 blank the display.
+  decoder plus an AND array and an OR plane, driving a seven-segment display; codes above 9 blank the display.
 
 ## API
 
@@ -173,7 +173,7 @@ Bundled examples:
 }
 ```
 
-Component types: `input`, `output`, `constant`, `clock`, `and`, `or`, `not`,
+Component types: `input`, `output`, `seven_seg` (needs a decoder), `seven_seg_hex` (decodes automatically), `constant`, `clock`, `and`, `or`, `not`,
 `xor`, `xnor`, `nand`, `nor`, `buff`, `d_ff`, `t_ff`, `jk_ff`, `sr_ff`, plus
 bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`,
 `dmux` and hierarchy type `sub` (with a `def` field, see below).

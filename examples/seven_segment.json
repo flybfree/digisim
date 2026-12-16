@@ -1,6 +1,7 @@
 {
   "name": "7-Segment Decoder",
   "components": [
+    { "id": "disp", "type": "seven_seg", "x": 92, "y": 20, "label": "Digit" },
     { "id": "d", "type": "input", "x": 0, "y": 18, "label": "BCD in", "width": 4 },
     { "id": "ds", "type": "split", "x": 7, "y": 14, "label": "bits", "bits": 4 },
     { "id": "nA", "type": "not", "x": 12, "y": 1.0, "label": "!A" },
@@ -236,6 +237,13 @@
     { "from": ["m9", "out"], "to": ["pg5", "b"] },
     { "from": ["pg5", "out"], "to": ["segg", "a"] },
     { "from": ["v", "out"], "to": ["segg", "b"] },
-    { "from": ["segg", "out"], "to": ["og", "in"] }
+    { "from": ["segg", "out"], "to": ["og", "in"] },
+    { "from": ["sega", "out"], "to": ["disp", "a"] },
+    { "from": ["segb", "out"], "to": ["disp", "b"] },
+    { "from": ["segc", "out"], "to": ["disp", "c"] },
+    { "from": ["segd", "out"], "to": ["disp", "d"] },
+    { "from": ["sege", "out"], "to": ["disp", "e"] },
+    { "from": ["segf", "out"], "to": ["disp", "f"] },
+    { "from": ["segg", "out"], "to": ["disp", "g"] }
   ]
 }

@@ -44,6 +44,7 @@ ASSETS = (
     "layout.js",
     "hierarchy.js",
     "bits.js",
+    "segments.js",
 )
 #: The examples the Examples bar is useless without.
 EXPECTED_EXAMPLES = ("half_adder", "alu_4bit", "ripple_counter", "ripple_adder_4bit")

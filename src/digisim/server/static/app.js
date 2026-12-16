@@ -12,6 +12,19 @@ import {
   renameSubcircuit,
 } from "./hierarchy.js";
 import {
+  DISPLAY_NOTE,
+  DISPLAY_TAG,
+  DP_DOT,
+  HEX_DISPLAY,
+  isDisplay,
+  RAW_DISPLAY,
+  SEGMENT_BOX,
+  SEGMENT_LINES,
+  SEGMENT_NAMES,
+  SEGMENT_OFF,
+  SEGMENT_ON,
+} from "./segments.js";
+import {
   SESSION_KEY,
   parseSession,
   serializeSession,
@@ -44,7 +57,11 @@ const PALETTE = [
   },
   {
     group: "Sinks",
-    items: [["output", "Output"]],
+    items: [
+      ["output", "Output"],
+      [RAW_DISPLAY, "7-Seg (a–g)"],
+      [HEX_DISPLAY, "7-Seg (auto hex)"],
+    ],
   },
   {
     group: "Gates",
@@ -286,7 +303,7 @@ async function refresh() {
     });
     editor.setSignals(result.signals);
     renderInputs(result.inputs);
-    renderOutputs(result.outputs);
+    renderOutputs(result.outputs, result.displays);
     $("#circuit-name").textContent = `${result.circuit_name} — t=${result.time}`;
   } catch (err) {
     showError(String(err.message || err));
@@ -316,7 +333,7 @@ async function simulate(requestedSteps, extendForDelays = false) {
     });
     showError("");
     editor.setSignals(result.signals);
-    renderOutputs(result.outputs);
+    renderOutputs(result.outputs, result.displays);
     renderWaveform(result.waveform);
     $("#circuit-name").textContent = `${result.circuit_name} — t=${result.time}`;
   } catch (err) {
@@ -329,7 +346,7 @@ async function resetSim() {
     const result = await api("/api/reset", { method: "POST" });
     showError("");
     editor.setSignals(result.signals);
-    renderOutputs(result.outputs);
+    renderOutputs(result.outputs, result.displays);
     renderWaveform(result.waveform);
     $("#circuit-name").textContent = `${result.circuit_name} — t=${result.time}`;
   } catch (err) {
@@ -702,7 +719,7 @@ async function toggleInput(inputId, value) {
     showError("");
     editor.setSignals(result.signals);
     renderInputs(result.inputs);
-    renderOutputs(result.outputs);
+    renderOutputs(result.outputs, result.displays);
     // The inspector has its own Value field for the same component; refresh it so
     // the two controls never disagree. Guarded by defStack because the panel
     // always drives the top-level circuit, while the inspector shows whatever the
@@ -723,10 +740,37 @@ function formatValue(value) {
   return value ? "1" : "0";
 }
 
-function renderOutputs(outputs) {
+// A small SVG copy of a display's digit for the I/O Status panel.
+function segmentDigit(segments) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${SEGMENT_BOX.w} ${SEGMENT_BOX.h}`);
+  svg.setAttribute("class", "seg-digit");
+  svg.setAttribute("role", "img");
+  const lit = SEGMENT_NAMES.filter((name) => segments[name]);
+  svg.setAttribute("aria-label", `lit segments: ${lit.join(" ") || "none"}${segments.dp ? ", decimal point" : ""}`);
+  for (const name of SEGMENT_NAMES) {
+    const [x1, y1, x2, y2] = SEGMENT_LINES[name];
+    const line = document.createElementNS(ns, "line");
+    for (const [key, v] of Object.entries({ x1, y1, x2, y2 })) line.setAttribute(key, v);
+    line.setAttribute("stroke", segments[name] ? SEGMENT_ON : SEGMENT_OFF);
+    line.setAttribute("stroke-width", "1.3");
+    line.setAttribute("stroke-linecap", "round");
+    svg.appendChild(line);
+  }
+  const dot = document.createElementNS(ns, "circle");
+  for (const [key, v] of Object.entries({ cx: DP_DOT.x, cy: DP_DOT.y, r: DP_DOT.r })) {
+    dot.setAttribute(key, v);
+  }
+  dot.setAttribute("fill", segments.dp ? SEGMENT_ON : SEGMENT_OFF);
+  svg.appendChild(dot);
+  return svg;
+}
+
+function renderOutputs(outputs, displays = []) {
   const table = $("#outputs");
   table.innerHTML = "";
-  if (!outputs.length) {
+  if (!outputs.length && !displays.length) {
     const row = table.insertRow();
     const cell = row.insertCell();
     cell.colSpan = 2;
@@ -743,6 +787,16 @@ function renderOutputs(outputs) {
     const value = row.insertCell();
     value.textContent = formatValue(out.value);
     value.className = out.value ? "sig-high" : "sig-low";
+  }
+  for (const display of displays) {
+    const row = table.insertRow();
+    const name = row.insertCell();
+    name.textContent = display.label;
+    const tag = document.createElement("small");
+    tag.className = "display-tag";
+    tag.textContent = DISPLAY_TAG[display.type];
+    name.appendChild(tag);
+    row.insertCell().appendChild(segmentDigit(display.segments));
   }
 }
 
@@ -953,6 +1007,13 @@ function showInspector(selection) {
     title.className = "inspector-title";
     title.textContent = comp.type;
     box.appendChild(title);
+    if (isDisplay(comp.type)) {
+      title.textContent = DISPLAY_TAG[comp.type];
+      const note = document.createElement("p");
+      note.className = "inspector-note";
+      note.textContent = DISPLAY_NOTE[comp.type];
+      box.appendChild(note);
+    }
 
     // A definition's ports *are* its input/output components, and the component
     // id is the pin name that appears on every instance — so this field, not
@@ -1072,7 +1133,7 @@ function showInspector(selection) {
     // Propagation delay in steps. Only meaningful for something that computes
     // an output from an input, so sources and the output pad are left out.
     // Inert until the toolbar Delays toggle is on.
-    if (!["input", "constant", "clock", "output"].includes(comp.type)) {
+    if (!["input", "constant", "clock", "output"].includes(comp.type) && !isDisplay(comp.type)) {
       const row = document.createElement("label");
       row.className = "inspector-row";
       const span = document.createElement("span");
@@ -1187,7 +1248,7 @@ function buildPalette() {
     for (const [type, label] of group.items) {
       const button = document.createElement("button");
       button.textContent = label;
-      button.title = `Place ${label}`;
+      button.title = DISPLAY_NOTE[type] ?? `Place ${label}`;
       button.onclick = () => editor.setPlacing(type);
       buttons.appendChild(button);
     }
