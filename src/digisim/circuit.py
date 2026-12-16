@@ -12,8 +12,10 @@ from digisim.core import (
     Constant,
     HexDisplay,
     Input,
+    LedBank,
     Output,
     SevenSegment,
+    SwitchBank,
     Wire,
     _bits_to_int,
 )
@@ -28,6 +30,8 @@ COMPONENT_TYPES: dict[str, type[Component]] = {
     **FLIP_FLOP_TYPES,
     **BUS_TYPES,
     "input": Input,
+    "switch_8": SwitchBank,
+    "led_8": LedBank,
     "output": Output,
     "seven_seg": SevenSegment,
     "seven_seg_hex": HexDisplay,
@@ -79,6 +83,8 @@ def build_component(spec: dict) -> Component:
             value=_spec_value(spec),
             width=int(spec.get("width", 1)),
         )
+    elif type_name == "switch_8":
+        comp = cls(comp_id, label, value=_spec_value(spec))
     elif type_name == "output":
         comp = cls(comp_id, label, width=int(spec.get("width", 1)))
     elif type_name == "clock":
@@ -184,6 +190,10 @@ class Circuit:
     @property
     def display_components(self) -> list[SevenSegment]:
         return [c for c in self.components if isinstance(c, SevenSegment)]
+
+    @property
+    def led_components(self) -> list[LedBank]:
+        return [c for c in self.components if isinstance(c, LedBank)]
 
     def component(self, comp_id: str) -> Component:
         try:

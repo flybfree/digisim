@@ -114,6 +114,10 @@ def _response(sim: Simulation) -> dict:
                 "segments": c.segments,
             }
             for c in circuit.display_components
+        ]
+        + [
+            {"id": c.id, "label": c.label, "type": c.type, "leds": c.leds, "value": c.value}
+            for c in circuit.led_components
         ],
         "signals": circuit.signal_snapshot(),
         "waveform": {

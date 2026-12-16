@@ -173,7 +173,7 @@ Bundled examples:
 }
 ```
 
-Component types: `input`, `output`, `seven_seg` (needs a decoder), `seven_seg_hex` (decodes automatically), `constant`, `clock`, `and`, `or`, `not`,
+Component types: `input`, `switch_8`, `led_8`, `output`, `seven_seg` (needs a decoder), `seven_seg_hex` (decodes automatically), `constant`, `clock`, `and`, `or`, `not`,
 `xor`, `xnor`, `nand`, `nor`, `buff`, `d_ff`, `t_ff`, `jk_ff`, `sr_ff`, plus
 bus types `merge`, `split`, `and_n`, `or_n`, `xor_n`, `not_n`, `adder`, `mux`,
 `dmux` and hierarchy type `sub` (with a `def` field, see below).

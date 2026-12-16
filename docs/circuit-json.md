@@ -66,6 +66,8 @@ Unconnected input pins read **low**.
 | --- | --- | --- | --- |
 | `input` | out | `width` (int ≥ 1, default 1) | Primary input; the web Inputs panel (checkbox, or per-bit buttons plus a number for a bus) or `POST /api/simulate`'s `inputs` map drive `id.out`. Width > 1 makes it a bus input, and values are masked to `width` like a `constant` |
 | `constant` | out | `value` (int or bool, default 0), `width` | Always this value. Values are **masked to `width`**, so `value: 20` at `width: 4` reads 4, not an error |
+| `switch_8` | `b7`–`b0` (out) | `value` | Eight toggle switches, one 1-bit pin each. Click them on the canvas or in I/O Status |
+| `led_8` | `b7`–`b0` (in) | — | Eight LEDs, one 1-bit pin each; shown on the canvas and in I/O Status |
 | `output` | in | `width` | Observable sink; appears in I/O Status panel / waveforms / truth table |
 | `seven_seg` | `a`–`g`, `dp` | — | Raw seven-segment LED display, one 1-bit input per LED, active high (`a` top, clockwise to `f`, `g` middle, `dp` decimal point). **Needs a decoder circuit** to show numbers |
 | `seven_seg_hex` | `in` (4-bit), `dp` | — | Seven-segment display with a **built-in decoder**: shows `in` as a hex digit 0–F. Display parts have no output pins; they appear on the canvas and in I/O Status, not in waveforms or truth tables |

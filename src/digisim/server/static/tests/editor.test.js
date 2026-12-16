@@ -380,3 +380,22 @@ test("sub instance pins follow the definition's port positions", () => {
     out: ["Y"],
   });
 });
+
+test("clicking a switch flips its bit; dragging the bank does not", () => {
+  const flips = [];
+  const ed = makeEditor(
+    { name: "t", components: [comp("s", "switch_8", 0, 0, { value: 1 })], wires: [] },
+    { onSwitch: (id, value) => flips.push([id, value]) }
+  );
+  assert.deepEqual(pinsFor({ type: "switch_8" }).out.slice(0, 2), ["b7", "b6"]);
+  const box = ed.switchRect(ed.circuit.components[0], 0); // b7
+  const at = { button: 0, clientX: box.x + box.w / 2, clientY: box.y + box.h / 2 };
+  ed._onMouseDown(at);
+  ed._onMouseUp(at);
+  assert.deepEqual(flips, [["s", 129]]);
+  const away = { ...at, clientX: at.clientX + 100 };
+  ed._onMouseDown(at);
+  ed._onMouseMove(away);
+  ed._onMouseUp(away);
+  assert.equal(flips.length, 1);
+});

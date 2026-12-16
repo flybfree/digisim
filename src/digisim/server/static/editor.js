@@ -27,11 +27,17 @@ const WIRE_CAP = 8; // world px pin capture circle (drawn ring == capture zone)
 const WIRE_HIT = 6; // screen px wire hit tolerance
 const DRAG_THRESHOLD = 4; // screen px before a press becomes a drag
 
+// 8-bit banks: pins most significant first, as BANK_PINS in core.py.
+export const BANK_PINS = Array.from({ length: 8 }, (_, i) => `b${7 - i}`);
+const isBank = (type) => type === "switch_8" || type === "led_8";
+
 export const PINS = {
   input: { in: [], out: ["out"] },
   output: { in: ["in"], out: ["out"] },
   [RAW_DISPLAY]: { in: [...SEGMENT_NAMES, "dp"], out: [] },
   [HEX_DISPLAY]: { in: ["in", "dp"], out: [] },
+  switch_8: { in: [], out: BANK_PINS },
+  led_8: { in: BANK_PINS, out: [] },
   constant: { in: [], out: ["out"] },
   clock: { in: [], out: ["out"] },
   and: { in: ["a", "b"], out: ["out"] },
@@ -179,6 +185,7 @@ const FALLBACK_LABEL = {
 
 function compSize(type) {
   // [width, height] in grid cells
+  if (isBank(type)) return [5.5, 8.2];
   // Tall enough that eight pin capture circles do not overlap.
   if (type === RAW_DISPLAY) return [5.5, 8.2];
   if (type === HEX_DISPLAY) return [5.5, 5];
@@ -213,10 +220,12 @@ function bezierPoint(p0, p1, t) {
 }
 
 export class Editor {
-  constructor(canvas, { onStateChange, onSelect, onWidthMismatch, onEditDef, onHistoryChange, onSelectionChange } = {}) {
+  constructor(canvas, { onStateChange, onSelect, onWidthMismatch, onEditDef, onHistoryChange, onSelectionChange, onSwitch } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.onStateChange = onStateChange || (() => {});
+    // (id, value): a switch on the canvas was clicked.
+    this.onSwitch = onSwitch || (() => {});
     this.onSelect = onSelect || (() => {});
     this.onWidthMismatch = onWidthMismatch || null;
     this.onEditDef = onEditDef || null;
@@ -753,6 +762,23 @@ export class Editor {
     return null;
   }
 
+  // World-space box of one toggle switch, level with its output pin.
+  switchRect(comp, index) {
+    const r = this.compRect(comp);
+    const y = r.y + (r.h * (index + 1)) / (BANK_PINS.length + 1);
+    return { x: r.x + r.w * 0.28, y: y - 7, w: r.w * 0.4, h: 14 };
+  }
+
+  // Index (0 = b7) of the switch under a point, or null.
+  _switchAt(comp, wp) {
+    if (comp.type !== "switch_8") return null;
+    for (let i = 0; i < BANK_PINS.length; i++) {
+      const s = this.switchRect(comp, i);
+      if (wp.x >= s.x && wp.x <= s.x + s.w && wp.y >= s.y && wp.y <= s.y + s.h) return i;
+    }
+    return null;
+  }
+
   _wireAt(wp) {
     for (let i = this.circuit.wires.length - 1; i >= 0; i--) {
       const w = this.circuit.wires[i];
@@ -850,7 +876,9 @@ export class Editor {
     if (this.placingType) {
       const placingComp = { type: this.placingType, def: this.placingDef };
       const [w, h] = this._size(placingComp);
-      const idBase = this.placingType === "sub" ? this.placingDef : this.placingType;
+      // The banks' type names end in a digit, which would run into the counter.
+      const bankBase = { switch_8: "switches", led_8: "leds" }[this.placingType];
+      const idBase = this.placingType === "sub" ? this.placingDef : bankBase ?? this.placingType;
       const comp = {
         id: this._nextId(idBase),
         type: this.placingType,
@@ -858,7 +886,7 @@ export class Editor {
         y: Math.round(wp.y / GRID - h / 2),
       };
       if (this.placingType === "sub") comp.def = this.placingDef;
-      if (this.placingType === "input" || this.placingType === "constant") {
+      if (["input", "constant", "switch_8"].includes(this.placingType)) {
         comp.value = 0;
       }
       if (this.placingType === "clock") comp.period = 4;
@@ -952,6 +980,9 @@ export class Editor {
         offsets.set(c.id, { x: wp.x - (c.x ?? 0) * GRID, y: wp.y - (c.y ?? 0) * GRID });
       }
       this.drag = { mode: "move", comps, offsets, startScreen: sp, armed: false, moved: false };
+      // A click (not a drag) on a switch flips it; see _onMouseUp.
+      const index = this._switchAt(comp, wp);
+      if (index !== null) this.drag.flip = { comp, index };
       this.render();
       return;
     }
@@ -1037,6 +1068,9 @@ export class Editor {
       if (this._preMove) this._pushSnapshot(this._preMove);
       this._preMove = null;
       this.onStateChange();
+    } else if (drag.mode === "move" && drag.flip && !drag.armed) {
+      const { comp, index } = drag.flip;
+      this.onSwitch(comp.id, ((comp.value ?? 0) ^ (1 << (7 - index))) & 255);
     } else if (drag.mode === "wire") {
       const sp = this._screenPos(e);
       const wp = this.toWorld(sp.x, sp.y);
@@ -1385,6 +1419,11 @@ export class Editor {
         }
         const shown = width > 1 ? `${display} (0x${Number(display).toString(16)})` : display ? "1" : "0";
         ctx.fillText(`${label} = ${shown}`, s.x + sw / 2, s.y + sh / 2);
+      } else if (isBank(comp.type)) {
+        // Above the box, with the value the eight bits add up to.
+        const value = this._bankValue(comp);
+        const hex = value.toString(16).toUpperCase().padStart(2, "0");
+        ctx.fillText(`${comp.label || comp.id} = ${value} (0x${hex})`, s.x + sw / 2, s.y - 7 * this.camera.zoom);
       } else if (isDisplay(comp.type)) {
         // Above the box: the digit fills the body.
         if (comp.label) {
@@ -1440,6 +1479,8 @@ export class Editor {
 
     // Drawn at every zoom level: the digit is the point of the part.
     if (isDisplay(comp.type)) this._drawSegments(comp, s, sw, sh);
+    if (comp.type === "switch_8") this._drawSwitches(comp);
+    if (comp.type === "led_8") this._drawLeds(comp, s, sw, sh);
 
     // Pins
     this._drawPins(comp, s, sw, sh);
@@ -1482,6 +1523,51 @@ export class Editor {
       ctx.fillText(DISPLAY_TAG[comp.type], s.x + sw * 0.6, s.y + sh - 8 * this.camera.zoom);
     }
     ctx.restore();
+  }
+
+  _bankValue(comp) {
+    if (comp.type === "switch_8") return (comp.value ?? 0) & 255;
+    return BANK_PINS.reduce(
+      (n, pin) => n * 2 + (this.pinDisplayValue(comp, "in", pin) === true ? 1 : 0),
+      0
+    );
+  }
+
+  _drawSwitches(comp) {
+    const ctx = this.ctx;
+    const value = this._bankValue(comp);
+    const zoom = this.camera.zoom;
+    BANK_PINS.forEach((_, i) => {
+      const box = this.switchRect(comp, i);
+      const s = this.toScreen(box);
+      const w = box.w * zoom;
+      const h = box.h * zoom;
+      const on = Boolean(value & (1 << (7 - i)));
+      ctx.beginPath();
+      ctx.roundRect(s.x, s.y, w, h, h / 2);
+      ctx.fillStyle = on ? COLORS.high : COLORS.low;
+      ctx.fill();
+      // Knob to the right (toward the pin) means on.
+      ctx.beginPath();
+      ctx.arc(on ? s.x + w - h / 2 : s.x + h / 2, s.y + h / 2, h * 0.38, 0, Math.PI * 2);
+      ctx.fillStyle = COLORS.text;
+      ctx.fill();
+    });
+  }
+
+  _drawLeds(comp, s, sw, sh) {
+    const ctx = this.ctx;
+    BANK_PINS.forEach((pin, i) => {
+      const y = s.y + (sh * (i + 1)) / (BANK_PINS.length + 1);
+      ctx.beginPath();
+      ctx.arc(s.x + sw * 0.6, y, 7 * this.camera.zoom, 0, Math.PI * 2);
+      ctx.fillStyle =
+        this.pinDisplayValue(comp, "in", pin) === true ? SEGMENT_ON : SEGMENT_OFF;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = COLORS.border;
+      ctx.stroke();
+    });
   }
 
   _drawClockIcon(x, y, w, h) {

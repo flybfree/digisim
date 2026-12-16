@@ -304,6 +304,52 @@ class HexDisplay(SevenSegment):
         return 4 if pin == "in" else 1
 
 
+# Pin names of the 8-bit banks, most significant first (top to bottom).
+BANK_PINS = tuple(f"b{i}" for i in range(7, -1, -1))
+
+
+class SwitchBank(Input):
+    """Eight toggle switches, one 1-bit output each (``b7`` .. ``b0``).
+
+    An :class:`Input` whose 8-bit ``value`` is fanned out to separate pins, so
+    it is driven the same way: ``set()`` or the I/O Status panel.
+    """
+
+    type = "switch_8"
+    output_pins = BANK_PINS
+
+    def __init__(self, id: str, label: str | None = None, value: int = 0) -> None:
+        super().__init__(id, label, value=value, width=8)
+
+    def evaluate(self, time: int) -> dict[str, Value]:
+        return dict(zip(self.output_pins, self._value))
+
+    def pin_width(self, kind: str, pin: str) -> int:
+        return 1
+
+    def _extra_json(self) -> dict:
+        return {"value": self.value}
+
+
+class LedBank(Component):
+    """Eight LEDs, one 1-bit input each (``b7`` .. ``b0``), no outputs."""
+
+    type = "led_8"
+    input_pins = BANK_PINS
+    output_pins: tuple[str, ...] = ()
+
+    @property
+    def leds(self) -> dict[str, bool]:
+        return {pin: bool(self.inputs[pin]) for pin in self.input_pins}
+
+    @property
+    def value(self) -> int:
+        return _bits_to_int(tuple(self.leds.values()))
+
+    def evaluate(self, time: int) -> dict[str, Value]:
+        return {}
+
+
 @dataclass
 class Wire:
     """A connection from one component's output pin to another's input pin."""

@@ -51,6 +51,7 @@ const PALETTE = [
     group: "Sources",
     items: [
       ["input", "Input"],
+      ["switch_8", "8 Switches"],
       ["constant", "Const"],
       ["clock", "Clock"],
     ],
@@ -59,6 +60,7 @@ const PALETTE = [
     group: "Sinks",
     items: [
       ["output", "Output"],
+      ["led_8", "8 LEDs"],
       [RAW_DISPLAY, "7-Seg (a–g)"],
       [HEX_DISPLAY, "7-Seg (auto hex)"],
     ],
@@ -767,6 +769,21 @@ function segmentDigit(segments) {
   return svg;
 }
 
+// Eight dots mirroring an LED bank, b7 on the left.
+function ledRow(leds) {
+  const row = document.createElement("span");
+  row.className = "led-row";
+  row.setAttribute("role", "img");
+  const bits = Object.values(leds);
+  row.setAttribute("aria-label", `LEDs ${bits.map(Number).join("")}`);
+  for (const lit of bits) {
+    const dot = document.createElement("span");
+    dot.style.background = lit ? SEGMENT_ON : SEGMENT_OFF;
+    row.appendChild(dot);
+  }
+  return row;
+}
+
 function renderOutputs(outputs, displays = []) {
   const table = $("#outputs");
   table.innerHTML = "";
@@ -792,6 +809,10 @@ function renderOutputs(outputs, displays = []) {
     const row = table.insertRow();
     const name = row.insertCell();
     name.textContent = display.label;
+    if (display.leds) {
+      row.insertCell().append(ledRow(display.leds), formatValue(display.value));
+      continue;
+    }
     const tag = document.createElement("small");
     tag.className = "display-tag";
     tag.textContent = DISPLAY_TAG[display.type];
@@ -1089,7 +1110,7 @@ function showInspector(selection) {
       box.appendChild(widthRow);
     }
 
-    if (comp.type === "input" || comp.type === "constant") {
+    if (["input", "constant", "switch_8"].includes(comp.type)) {
       const row = document.createElement("label");
       row.className = "inspector-row";
       const span = document.createElement("span");
@@ -1133,7 +1154,7 @@ function showInspector(selection) {
     // Propagation delay in steps. Only meaningful for something that computes
     // an output from an input, so sources and the output pad are left out.
     // Inert until the toolbar Delays toggle is on.
-    if (!["input", "constant", "clock", "output"].includes(comp.type) && !isDisplay(comp.type)) {
+    if (!["input", "constant", "clock", "output", "switch_8", "led_8"].includes(comp.type) && !isDisplay(comp.type)) {
       const row = document.createElement("label");
       row.className = "inspector-row";
       const span = document.createElement("span");
@@ -1657,6 +1678,15 @@ async function init() {
         `cannot connect ${a.comp.id}.${a.pin} (${wa}-bit) to ${b.comp.id}.${b.pin} (${wb}-bit): widths differ`
       ),
     onEditDef: enterDefEdit,
+    onSwitch: (id, value) => {
+      // The simulation drives the top-level circuit only; inside a definition
+      // a switch is just an edit to that definition.
+      if (!defStack.length) return toggleInput(id, value);
+      editor.snapshot();
+      editor.circuit.components.find((c) => c.id === id).value = value;
+      editor.render();
+      persist();
+    },
     onHistoryChange: (canUndo, canRedo) => {
       $("#undo").disabled = !canUndo;
       $("#redo").disabled = !canRedo;

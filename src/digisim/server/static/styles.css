@@ -384,6 +384,8 @@ th { color: var(--dim); font-weight: 600; }
 .sig-high { color: var(--high); font-weight: 700; }
 .sig-low { color: var(--low); }
 .seg-digit { display: block; width: 26px; height: 36px; }
+.led-row { display: flex; gap: 3px; margin-bottom: 2px; }
+.led-row span { width: 10px; height: 10px; border-radius: 50%; }
 .display-tag { display: block; color: var(--dim); font-size: 0.7rem; }
 .inspector-note { margin: 0 0 0.5rem; max-width: 14rem; color: var(--dim); font-size: 0.8rem; }
 

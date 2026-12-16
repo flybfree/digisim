@@ -120,3 +120,23 @@ def test_hex_tables_match_between_engine_and_canvas():
     source = Path(__file__).parents[1] / "src/digisim/server/static/segments.js"
     table = source.read_text(encoding="utf-8").split("HEX_SEGMENTS = [")[1]
     assert tuple(re.findall(r'"([a-g]+)"', table.split("]")[0])) == HEX_SEGMENTS
+
+
+def test_switch_bank_drives_led_bank():
+    data = {
+        "components": [
+            {"id": "sw", "type": "switch_8", "value": 0xA5},
+            {"id": "led", "type": "led_8"},
+        ],
+        "wires": [
+            {"from": ["sw", f"b{i}"], "to": ["led", f"b{i}"]} for i in range(8)
+        ],
+    }
+    circuit = Circuit.from_json(data)
+    sim = Simulation(circuit)
+    sim.settle()
+    assert circuit.component("led").value == 0xA5
+    circuit.set_input("sw", 0x3C)
+    sim.settle()
+    assert circuit.component("led").value == 0x3C
+    assert circuit.to_json()["components"][0]["value"] == 0x3C
