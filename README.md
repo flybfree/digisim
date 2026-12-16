@@ -146,6 +146,14 @@ Bundled examples:
 - **7-segment decoder** — BCD digit to seven segment outputs, drawn as a
   decoder plus an AND array and an OR plane, driving a seven-segment display; codes above 9 blank the display.
 
+### Saved circuits as building blocks
+
+Opening an example, **Import** or **Paste JSON** while the canvas has work on it
+asks whether to **Add as block** or **Replace**. A block appears in the **Sub**
+palette; its Input and Output components become its pins, and so do its clocks
+(wire a Clock to them). Constants, switches, LEDs and displays stay inside the
+block. Replacing is undoable.
+
 ## API
 
 | Endpoint | Method | Purpose |

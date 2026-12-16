@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  addBlock,
   duplicateSubcircuit,
   encapsulate,
   pinWidth,
@@ -608,4 +609,52 @@ test("encapsulating into a definition that already has other definitions is fine
   const result = encapsulate(circuit, ["x1"], "stage");
   assert.equal(result.ok, true);
   assert.deepEqual(Object.keys(circuit.subcircuits).sort(), ["helper", "stage"]);
+});
+
+test("addBlock: saved circuit becomes a definition without clobbering others", () => {
+  const block = {
+    name: "My Gate",
+    components: [
+      { id: "input1", type: "input", label: "a", x: 0, y: 0 },
+      { id: "u", type: "sub", def: "inner", x: 4, y: 0 },
+      { id: "y", type: "output", x: 8, y: 0 },
+    ],
+    wires: [
+      { from: ["input1", "out"], to: ["u", "p"] },
+      { from: ["u", "q"], to: ["y", "in"] },
+    ],
+    subcircuits: { inner: { components: [{ id: "p", type: "input" }], wires: [] } },
+  };
+  const doc = { components: [], wires: [] };
+  assert.deepEqual(addBlock(doc, block), { ok: true, name: "My_Gate" });
+  assert.equal(doc.subcircuits.My_Gate.wires[0].from[0], "a"); // port named by label
+  assert.equal(block.components[0].id, "input1"); // source untouched
+
+  // Importing the same thing again reuses the definitions.
+  assert.equal(addBlock(doc, block).name, "My_Gate");
+  assert.deepEqual(Object.keys(doc.subcircuits).sort(), ["My_Gate", "inner"]);
+
+  // A different "inner" is renamed, and so is the block that uses it.
+  const changed = structuredClone(block);
+  changed.subcircuits.inner.components.push({ id: "q", type: "output" });
+  assert.equal(addBlock(doc, changed).name, "My_Gate_2");
+  assert.equal(doc.subcircuits.My_Gate_2.components[1].def, "inner_2");
+  assert.equal(doc.subcircuits.My_Gate.components[1].def, "inner");
+});
+
+test("addBlock: needs ports", () => {
+  const doc = { components: [], wires: [] };
+  const result = addBlock(doc, { components: [{ id: "c", type: "constant" }] }, "c");
+  assert.equal(result.ok, false);
+  assert.equal(doc.subcircuits, undefined);
+});
+
+test("addBlock: a block's clock becomes an input pin", () => {
+  const doc = { components: [], wires: [] };
+  const clocked = {
+    components: [{ id: "clk", type: "clock", period: 4 }, { id: "q", type: "output" }],
+    wires: [{ from: ["clk", "out"], to: ["q", "in"] }],
+  };
+  assert.equal(addBlock(doc, clocked, "c").ok, true);
+  assert.deepEqual(doc.subcircuits.c.components[0], { id: "clk", type: "input" });
 });

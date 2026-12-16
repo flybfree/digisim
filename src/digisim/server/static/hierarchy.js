@@ -397,3 +397,87 @@ export function encapsulate(circuit, ids, name, options = {}) {
 
   return { ok: true, instanceId, name, ports: portNames(circuit.subcircuits[name]) };
 }
+
+// -- importing a saved circuit as a block --------------------------------------
+
+// A definition name made from a file, example or circuit name.
+export function blockName(text) {
+  const slug = String(text ?? "")
+    .replace(/[^A-Za-z0-9_]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!slug || slug.toLowerCase() === "untitled") return "block";
+  return /^\d/.test(slug) ? `block_${slug}` : slug;
+}
+
+// Ports still carrying the editor's automatic id ("input3") take their label as
+// the pin name, when the label can serve as one.
+function namePortsFromLabels(def) {
+  for (const comp of def.components) {
+    if (!isPort(comp) || !/^(input|output)\d+$/.test(comp.id)) continue;
+    if (isValidPortName(comp.label)) renameComponent(def, null, comp.id, comp.label);
+  }
+}
+
+// Adds a whole saved circuit to `circuit` as a definition, along with any
+// definitions it carries itself. An identical definition already present is
+// reused; a different one with the same name is never overwritten, the newcomer
+// is renamed instead. `block` is not modified.
+export function addBlock(circuit, block, wanted) {
+  if (!Array.isArray(block?.components)) return fail("that is not a circuit");
+  const { subcircuits = {}, name: _name, ...body } = clone(block);
+  const root = { ...body, wires: body.wires || [] };
+  // A clock sealed inside a block could not be shared or driven by the design
+  // around it, so the block's own clocks become input pins.
+  for (const comp of root.components) {
+    if (comp.type !== "clock") continue;
+    comp.type = "input";
+    delete comp.period;
+  }
+  if (!root.components.some(isPort)) {
+    return fail(
+      "a block needs at least one Input or Output component: they become its pins"
+    );
+  }
+  namePortsFromLabels(root);
+
+  // The block's own definitions, then the block itself under a key that cannot
+  // clash with a definition name.
+  const ROOT = " root";
+  const incoming = { ...subcircuits, [ROOT]: root };
+  const base = blockName(wanted ?? block.name);
+  const existing = circuit.subcircuits || {};
+  const names = Object.fromEntries(Object.keys(subcircuits).map((n) => [n, n]));
+  names[ROOT] = base;
+  const rewritten = (key) => {
+    const def = clone(incoming[key]);
+    for (const c of def.components) {
+      if (c.type === "sub" && names[c.def]) c.def = names[c.def];
+    }
+    return def;
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Renaming one definition changes the ones that use it, so repeat until no
+  // name collides with a different definition.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const key of Object.keys(incoming)) {
+      const name = names[key];
+      const clash =
+        (existing[name] && !same(existing[name], rewritten(key))) ||
+        Object.keys(incoming).some((other) => other !== key && names[other] === name);
+      if (!clash) continue;
+      const taken = new Set([...Object.keys(existing), ...Object.values(names)]);
+      let n = 2;
+      const stem = key === ROOT ? base : key;
+      while (taken.has(`${stem}_${n}`)) n += 1;
+      names[key] = `${stem}_${n}`;
+      changed = true;
+    }
+  }
+
+  circuit.subcircuits = circuit.subcircuits || {};
+  for (const key of Object.keys(incoming)) {
+    circuit.subcircuits[names[key]] ??= rewritten(key);
+  }
+  return { ok: true, name: names[ROOT] };
+}

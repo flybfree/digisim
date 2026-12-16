@@ -1,8 +1,8 @@
 {
   "name": "4-bit Adder",
   "components": [
-    { "id": "a", "type": "constant", "label": "A", "value": 6, "width": 4 },
-    { "id": "b", "type": "constant", "label": "B", "value": 9, "width": 4 },
+    { "id": "a", "type": "input", "label": "A", "value": 6, "width": 4 },
+    { "id": "b", "type": "input", "label": "B", "value": 9, "width": 4 },
     { "id": "cin", "type": "input", "label": "Cin" },
     { "id": "add", "type": "adder", "label": "ADD", "bits": 4 },
     { "id": "sum", "type": "output", "label": "Sum", "width": 4 },

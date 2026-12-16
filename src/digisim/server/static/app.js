@@ -5,6 +5,8 @@ import { WaveformView } from "./waves.js";
 import { autoLayout } from "./layout.js";
 import { busBits, bitLabels, bitWidth, maxValue, toggleBit } from "./bits.js";
 import {
+  addBlock,
+  blockName,
   duplicateSubcircuit,
   encapsulate,
   isPort,
@@ -358,11 +360,13 @@ async function resetSim() {
 
 // -- loading circuits ---------------------------------------------------------
 
-async function loadCircuitData(data) {
+async function loadCircuitData(data, { undoable = false } = {}) {
   autoLayout(data);
+  // Replacing the user's work is one undo step; a session restore starts fresh.
+  if (undoable && circuit) editor.snapshot();
+  else editor.resetHistory();
   circuit = data;
   defStack = [];
-  editor.resetHistory();
   editor.setCircuit(circuit);
   editor.fitToContent();
   updateDefBar();
@@ -374,14 +378,96 @@ async function loadCircuitData(data) {
 async function loadExample(name) {
   try {
     const data = await api(`/api/examples/${encodeURIComponent(name)}`);
-    await loadCircuitData(data);
+    await openCircuit(data, name);
   } catch (err) {
     showError(String(err.message || err));
   }
 }
 
 async function newCircuit() {
-  await loadCircuitData({ name: "Untitled", components: [], wires: [] });
+  await loadCircuitData({ name: "Untitled", components: [], wires: [] }, { undoable: true });
+}
+
+// -- blocks: saved circuits as parts of a larger one ---------------------------
+
+function hasWork() {
+  return !!(circuit?.components?.length || Object.keys(circuit?.subcircuits || {}).length);
+}
+
+// "block", "replace" or "cancel".
+function askHowToOpen(name) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "json-dialog";
+    dialog.innerHTML = `
+      <form method="dialog">
+        <div class="json-dialog-title"></div>
+        <p class="inspector-note">
+          <b>Add as block</b> keeps your work and adds this as a part you can place
+          and wire; its Input and Output components become the pins.
+          <b>Replace</b> swaps out the whole canvas (Undo brings it back).
+        </p>
+        <div class="json-dialog-actions">
+          <button value="cancel">Cancel</button>
+          <button value="replace">Replace</button>
+          <button value="block" class="json-dialog-load" autofocus>Add as block</button>
+        </div>
+      </form>`;
+    dialog.querySelector(".json-dialog-title").textContent = `Open “${name}”`;
+    document.body.appendChild(dialog);
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue || "cancel";
+      dialog.remove();
+      resolve(choice);
+    });
+    dialog.showModal();
+  });
+}
+
+// Every way of bringing a circuit in (example, file, paste) goes through here.
+// Resolves to false if the user cancelled or the block was rejected.
+async function openCircuit(data, name) {
+  const label = name || data?.name || "circuit";
+  const choice = hasWork() ? await askHowToOpen(label) : "replace";
+  if (choice === "cancel") return false;
+  if (choice === "replace") {
+    await loadCircuitData(data, { undoable: hasWork() });
+    return true;
+  }
+  return addAsBlock(data, label);
+}
+
+async function addAsBlock(data, name) {
+  autoLayout(data);
+  for (const def of Object.values(data.subcircuits || {})) autoLayout(def);
+  try {
+    // Have the server check the block on its own before it joins the design;
+    // persist() below puts the real circuit back.
+    await api("/api/circuit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  } catch (err) {
+    showError(`cannot add block: ${err.message || err}`);
+    return false;
+  }
+  const result = hierarchyEdit((doc) => addBlock(doc, data, blockName(name)));
+  if (!result.ok) {
+    if (!defStack.length) await persist();
+    return false;
+  }
+  editor.setPlacing("sub", result.name);
+  const hidden = (data.components || []).some((c) =>
+    ["switch_8", "led_8"].includes(c.type) || isDisplay(c.type)
+  );
+  const clocked = (data.components || []).some((c) => c.type === "clock");
+  flash(
+    `click the canvas to place ${result.name}` +
+      (clocked ? " — wire a Clock to its clock pin" : "") +
+      (hidden ? " (its switches, LEDs and displays stay inside the block)" : "")
+  );
+  return true;
 }
 
 // -- subcircuits (hierarchy) ---------------------------------------------------
@@ -898,17 +984,17 @@ function exportCircuit() {
 }
 
 async function importCircuit(file) {
-  await loadCircuitJson(await file.text(), "import failed");
+  await loadCircuitJson(await file.text(), "import failed", file.name.replace(/\.json$/i, ""));
 }
 
 // Parse a JSON string as a circuit and load it (shared by Paste and Import).
 // `label` prefixes the error message so callers can say where it came from.
-async function loadCircuitJson(text, label = "invalid circuit JSON") {
+async function loadCircuitJson(text, label = "invalid circuit JSON", name) {
   try {
     const data = JSON.parse(text);
-    await loadCircuitData(data);
+    if (!Array.isArray(data?.components)) throw new Error("no components list");
     showError("");
-    return true;
+    return await openCircuit(data, name);
   } catch (err) {
     showError(`${label}: ${err.message || err}`);
     return false;
@@ -971,7 +1057,6 @@ async function pasteCircuitJson() {
   }
   if (text && text.trim()) {
     if (await loadCircuitJson(text, "clipboard is not valid circuit JSON")) {
-      flash("Circuit loaded from clipboard");
     }
   } else {
     openPasteDialog(); // empty or blocked: let the user paste by hand
@@ -988,7 +1073,7 @@ function openPasteDialog() {
         placeholder='Paste circuit JSON here, e.g. {"name": …, "components": […], "wires": […]}'></textarea>
       <div class="json-dialog-actions">
         <button value="cancel">Cancel</button>
-        <button value="load" class="json-dialog-load" formnovalidate>Load circuit</button>
+        <button value="load" class="json-dialog-load" formnovalidate>Load</button>
       </div>
     </form>`;
   document.body.appendChild(dialog);
