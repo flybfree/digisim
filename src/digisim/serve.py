@@ -264,7 +264,7 @@ def serve(
         _emit(
             banner(
                 url,
-                examples_hint=str(found) if found else "none found (the Examples bar stays empty)",
+                examples_hint=str(found) if found else "none found (the Examples menu stays empty)",
             )
         )
 

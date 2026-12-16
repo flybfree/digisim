@@ -37,9 +37,6 @@ import {
   clampPanelHeight,
   expandedPanelHeight,
   panelLimits,
-  EXAMPLES_KEY,
-  parseExamples,
-  serializeExamples,
   WAVE_KEY,
   WAVE_LANE_H_DEFAULT,
   parseWave,
@@ -1583,7 +1580,7 @@ function wirePanelResize() {
       setPanelCollapsed(!panel.collapsed);
     } else if (e.altKey && !e.ctrlKey && !e.metaKey && key === "e") {
       e.preventDefault();
-      setExamplesCollapsed(!examplesBar.collapsed);
+      $("#examples").togglePopover();
     } else if (e.shiftKey && !e.ctrlKey && !e.metaKey && key === "f") {
       // Resizing the panel can push the circuit out of the canvas, so getting
       // it all back in view has to be one keystroke away.
@@ -1594,59 +1591,6 @@ function wirePanelResize() {
 
   // Resizing the window moves the ceiling, so re-apply to stay inside limits.
   window.addEventListener("resize", applyPanel);
-}
-
-// -- examples bar --------------------------------------------------------------
-// A dozen bundled examples wrap the bar to two rows, which is a lot of canvas to
-// spend on something used occasionally. It collapses to a small pill, remembered
-// per browser; the hidden list also leaves the tab order. _overlayInsets() reads
-// the bar's height from the DOM, so Fit gives the space back automatically.
-
-const examplesBar = { collapsed: false };
-
-function applyExamplesBar() {
-  const bar = $("#examples-bar");
-  const list = $("#examples");
-  const toggle = $("#examples-toggle");
-  if (!bar || !list || !toggle) return;
-  const collapsed = examplesBar.collapsed;
-  list.hidden = collapsed;
-  bar.dataset.collapsed = String(collapsed); // styling hook for the tight pill
-  // The chevron and label live inside this button, so aria-expanded and the CSS
-  // rotation are all that changes — no text to rewrite.
-  toggle.setAttribute("aria-expanded", String(!collapsed));
-  toggle.title = collapsed ? "Show examples (Alt+E)" : "Collapse examples (Alt+E)";
-}
-
-function saveExamplesBar() {
-  try {
-    localStorage.setItem(EXAMPLES_KEY, serializeExamples(examplesBar));
-  } catch {
-    // Full or unavailable storage: the bar still collapses, it is just not
-    // remembered next time — the same trade-off as the autosave session.
-  }
-}
-
-function restoreExamplesBar() {
-  let stored = null;
-  try {
-    stored = parseExamples(localStorage.getItem(EXAMPLES_KEY));
-  } catch {
-    stored = null;
-  }
-  if (stored) examplesBar.collapsed = stored.collapsed;
-  applyExamplesBar(); // before the list is fetched, so there is no flash of it
-}
-
-function setExamplesCollapsed(on) {
-  examplesBar.collapsed = !!on;
-  applyExamplesBar();
-  saveExamplesBar();
-}
-
-function wireExamplesBar() {
-  const toggle = $("#examples-toggle");
-  if (toggle) toggle.onclick = () => setExamplesCollapsed(!examplesBar.collapsed);
 }
 
 // -- waveform rows -------------------------------------------------------------
@@ -1866,8 +1810,6 @@ async function init() {
   $("#fit").onclick = () => editor.fitToContent();
   restorePanel();
   wirePanelResize();
-  restoreExamplesBar();
-  wireExamplesBar();
   window.addEventListener("resize", () => editor.resize());
 
   try {
@@ -1878,7 +1820,10 @@ async function init() {
       const li = document.createElement("li");
       const button = document.createElement("button");
       button.textContent = example.name;
-      button.onclick = () => loadExample(example.name);
+      button.onclick = () => {
+        ul.hidePopover();
+        loadExample(example.name);
+      };
       li.appendChild(button);
       ul.appendChild(li);
     }

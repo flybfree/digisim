@@ -120,7 +120,7 @@ uv run uvicorn digisim.server.app:app --port 8000
 | Save / load | **Export** / **Import** a `.json` file; **Copy JSON** puts the circuit on the clipboard and **Paste JSON** loads one back (or via a paste box) — share without a file. Work also **autosaves** to the browser |
 | Waveforms | Bottom panel: toggle signals, wheel-zoom, drag-pan; bus lanes show hex values. Drag the strip above it, or **Alt+W**, to grow the panel; **Alt+B** hides it to give the canvas the room |
 | See every trace | **Fit rows** in the waveform header squeezes all traces into the panel, growing it if needed; **Ctrl+wheel** zooms rows, and **hovering** names the trace when rows are too short to carry labels |
-| Examples bar | Click **▸ Examples** (or **Alt+E**) to collapse it to a pill and hand the canvas back; the choice is remembered |
+| Examples | The **Examples** button in the title bar (or **Alt+E**) opens the list |
 
 Bundled examples:
 
@@ -321,7 +321,7 @@ settles to, not when it gets there.
 - [x] Frontend unit tests (`node --test`, no deps)
 - [x] Opt-in propagation delays — hazards, ripple timing, ring oscillators
 - [x] Twelve bundled examples, each with a behaviour test in `tests/test_examples.py`
-- [x] Resizable bottom panel, collapsible examples bar, dense waveform rows
+- [x] Resizable bottom panel, examples menu, dense waveform rows
       (fit-all-traces, row zoom, hover readout)
 - [x] Standalone executables for Linux and Windows (`digisim serve`, bundled
       examples and UI, CI builds both platforms)

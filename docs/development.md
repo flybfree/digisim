@@ -28,7 +28,7 @@ src/digisim/
                           #   encapsulate — unit-tested
       bits.js             # pure bus-value maths for the Inputs panel bit toggles — unit-tested
       session.js          # localStorage formats + validation (session, panel,
-                          #   examples bar, waveform rows) — unit-tested
+                          #   waveform rows) — unit-tested
       tests/              # node --test suite (no deps): dom-stub.js + *.test.js
 examples/*.json           # bundled circuits (served by /api/examples)
 tests/                    # pytest: engine, buses, hierarchy, API (TestClient), CLI,
@@ -82,7 +82,7 @@ node --test src/digisim/server/static/tests/*.test.js
   circles, wiring (`_addWire` direction, width mismatch, dedup), selection /
   marquee / align, undo/redo (including one whole-document step across scopes),
   `autoLayout` (incl. latch collapsing), `fitView` (zoom/inset/clamp maths), the
-  localStorage formats (session, panel height, examples-bar collapse, waveform
+  localStorage formats (session, panel height, waveform
   row height — including the junk they reject), hierarchy authoring (port order
   by position, rename/duplicate, encapsulate's port derivation), the bus bit
   maths (masking, 32-bit toggles), and waveform lanes: row height clamping,
@@ -161,12 +161,12 @@ break.
   start of every `render()`, so a stale surface cannot survive to the next
   frame; a `ResizeObserver` on the canvas covers size changes that never fire a
   window `resize`. Assert it in any probe: `canvas.height === box.height x dpr`.
-- **Overlay insets are measured, not hardcoded.** The examples bar, align bar
+- **Overlay insets are measured, not hardcoded.** The align bar
   and inspector float over the canvas and declare their edge with
   `data-overlay="top|bottom|left|right"`; `Editor._overlayInsets()` asks the DOM
   how much of each edge they have actually claimed. Fit uses what is left. Hard
-  numbers go stale the moment a bar wraps (the examples bar does, as the library
-  grows), and content fitted underneath becomes unclickable.
+  numbers go stale the moment a bar wraps (the align bar can, on a
+  narrow window), and content fitted underneath becomes unclickable.
 - **Preference parsing stays pure.** Anything read from `localStorage` is parsed
   by a `session.js` function that returns `null` for unusable input, so the UI
   falls back to the shipped default instead of trusting the store. Keep those
@@ -214,7 +214,7 @@ Three rules keep the bundle honest:
   imported by anything, so they only appear in the bundle because `digisim.spec`
   names them, at the exact paths `digisim/paths.py` looks for. That contract is
   asserted in `tests/test_package.py`: change one side and the suite fails rather
-  than a user finding an empty Examples bar.
+  than a user finding an empty Examples menu.
 - **Nothing resolves paths against `__file__`.** In a `--onefile` run the code
   lives in a temporary `sys._MEIPASS` and there is no repository above it, so the
   old `parents[3] / "examples"` would quietly point at a directory that does not

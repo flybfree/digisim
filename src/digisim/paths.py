@@ -89,7 +89,7 @@ def examples_dir() -> Path | None:
 
     A directory only counts if it holds at least one ``.json`` circuit: walking
     up the filesystem would otherwise be happy to adopt some unrelated
-    ``~/examples`` and make the Examples bar show nonsense.
+    ``~/examples`` and make the Examples menu show nonsense.
 
     ``None`` is a supported state, not an error — the UI simply has no examples.
     """

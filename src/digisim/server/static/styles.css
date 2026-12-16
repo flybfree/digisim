@@ -188,77 +188,38 @@ main { flex: 1; display: flex; min-height: 0; padding: 0.75rem 1.25rem; }
 }
 .inspector-delete { width: 100%; margin-top: 0.3rem; }
 
-#examples-bar {
-  position: absolute;
-  bottom: 0.6rem;
-  left: 0.75rem;
-  /* Bounded so the last examples are reachable on a narrow window rather than
-     clipped by #canvas-wrap's overflow; the list wraps and the bar grows
-     upward, which _overlayInsets() measures, so nothing is ever hidden.
-     fit-content (rather than stretching left-to-right) so the collapsed pill
-     is only as wide as its toggle, not a full-width empty bar. */
-  right: 0.75rem;
-  width: fit-content;
-  max-width: calc(100% - 1.5rem);
-  display: flex;
-  align-items: baseline;
-  gap: 0.4rem;
-  font-size: 0.8rem;
-  color: var(--dim);
-  background: color-mix(in srgb, var(--panel) 85%, transparent);
+/* The examples menu drops from its title-bar button. It is a native popover, so
+   Escape and clicking elsewhere close it. */
+#examples {
+  position: fixed;
+  inset: 3rem 1.25rem auto auto;
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  color: var(--text);
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 0.25rem 0.5rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
 }
-#examples {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin: 0;
-  padding: 0;
-  min-width: 0; /* allow the list to shrink and wrap instead of overflowing */
-}
-/* display:flex above would otherwise beat the [hidden] attribute. */
-#examples[hidden] { display: none; }
-/* The label and chevron are one disclosure button, so the whole "▸ Examples"
-   text is clickable/focusable — not just a 10px chevron you have to aim at. */
-.examples-disclosure {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
+#examples button {
+  display: block;
+  width: 100%;
+  text-align: left;
   font-size: 0.8rem;
-  color: var(--dim);
-  background: none;
-  border: 0;
-  padding: 0.1rem 0.2rem;
+  border-color: transparent;
 }
-.examples-disclosure:hover {
-  color: var(--text);
-}
-.examples-disclosure .chev {
-  display: inline-block;
-  font-size: 0.62rem;
-  line-height: 1;
-  transition: transform 0.12s ease;
-}
-.examples-disclosure[aria-expanded="true"] .chev {
-  transform: rotate(90deg); /* points down when the list is open */
-}
-/* Collapsed: a tight pill around the disclosure button alone. */
-#examples-bar[data-collapsed="true"] { padding: 0.15rem 0.35rem; }
-#examples button { font-size: 0.75rem; padding: 0.15rem 0.5rem; }
+#examples button:hover { border-color: var(--border); }
 
 /* These panels float over the canvas, so their padding and gaps must not eat
    clicks meant for the schematic — only the controls themselves are opaque.
    fitToContent additionally keeps content out of these bands (see editor.js),
    but a panel can still end up over something after the user pans or zooms. */
-#examples-bar,
 #align-bar {
   pointer-events: none;
 }
-#examples-bar button,
 #align-bar button {
   pointer-events: auto;
 }

@@ -99,33 +99,6 @@ export function parsePanel(raw) {
   return { v: PANEL_VERSION, height: data.height, expanded: data.expanded, collapsed };
 }
 
-// -- examples bar --------------------------------------------------------------
-// The examples list floats over the canvas and, with a dozen bundled examples,
-// wraps to two rows: a lot of canvas for something you use occasionally. It can
-// be collapsed to a small pill, and the choice is remembered per browser.
-
-export const EXAMPLES_KEY = "digisim-examples";
-export const EXAMPLES_VERSION = 1;
-
-export function serializeExamples(prefs) {
-  return JSON.stringify({ v: EXAMPLES_VERSION, collapsed: !!prefs?.collapsed });
-}
-
-// Parse a stored string into { v, collapsed }, or null for anything unusable so
-// the caller falls back to the default (expanded) rather than trusting the store.
-export function parseExamples(raw) {
-  if (!raw) return null;
-  let data;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!data || data.v !== EXAMPLES_VERSION) return null;
-  if (typeof data.collapsed !== "boolean") return null;
-  return { v: EXAMPLES_VERSION, collapsed: data.collapsed };
-}
-
 // -- waveform rows -------------------------------------------------------------
 // Eighty signals at 26px a row is 2100px of canvas, so rows can be compressed —
 // manually (Ctrl+wheel) or to fit the panel exactly. Which one is remembered.

@@ -183,7 +183,7 @@ in `delays` so the UI can be truthful about what it ran.
   settled. It also owns the **chrome** around the canvas: the bottom panel's
   height (drag strip, expand button, `Alt+W`, keyboard nudges) with a ceiling
   measured from the live header/toolbar so the canvas keeps a working floor; the
-  collapsible examples bar (`Alt+E`); the **Fit** button (`Shift+F`); and the
+  examples menu (`Alt+E`); the **Fit** button (`Shift+F`); and the
   waveform's row-height preference, including the hook that grows the panel when
   fitted rows cannot all fit. All chrome shortcuts sit in one keydown handler so
   a key can never be claimed twice. Auto-layout, the preference formats, the bus
@@ -199,8 +199,8 @@ in `delays` so the UI can be truthful about what it ran.
 - **`session.js`** — the formats for everything the browser remembers, each
   with its own key and version: the autosaved **session** (circuit, definitions,
   open definition), the **bottom-panel** height and expanded flag (with
-  `panelLimits` / `clampPanelHeight` / `expandedPanelHeight`), the collapsed
-  **examples bar**, and the **waveform** row height and fitted flag. Every
+  `panelLimits` / `clampPanelHeight` / `expandedPanelHeight`)
+  and the **waveform** row height and fitted flag. Every
   parser returns `null` for corrupt, wrong-version or malformed data so the UI
   falls back to its shipped default rather than trusting `localStorage`. Pure.
 - **`hierarchy.js`** — the **subcircuit authoring** operations the inspector and

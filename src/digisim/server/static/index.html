@@ -11,6 +11,10 @@
     <h1>digisim</h1>
     <span id="circuit-name">no circuit loaded</span>
     <span class="spacer"></span>
+    <button id="examples-toggle" popovertarget="examples" title="Open an example circuit (Alt+E)">
+      Examples &#x25BE;
+    </button>
+    <ul id="examples" popover></ul>
     <button id="new">New circuit</button>
     <button id="quit" title="Stop the digisim program" hidden>Quit</button>
   </header>
@@ -77,19 +81,6 @@
         <button data-align="disty" title="Distribute vertically (3+ selected)" disabled>⇈</button>
       </div>
       <div id="inspector" hidden data-overlay="top"></div>
-      <div id="examples-bar" data-overlay="bottom">
-        <button
-          id="examples-toggle"
-          class="examples-disclosure"
-          title="Collapse examples (Alt+E)"
-          aria-expanded="true"
-          aria-controls="examples"
-        >
-          <span class="chev" aria-hidden="true">&#x25B8;</span>
-          <span id="examples-label">Examples</span>
-        </button>
-        <ul id="examples"></ul>
-      </div>
     </div>
   </main>
 

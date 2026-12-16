@@ -46,7 +46,7 @@ ASSETS = (
     "bits.js",
     "segments.js",
 )
-#: The examples the Examples bar is useless without.
+#: The examples the Examples menu is useless without.
 EXPECTED_EXAMPLES = ("half_adder", "alu_4bit", "ripple_counter", "ripple_adder_4bit")
 STARTUP_TIMEOUT = 90.0  # a --onefile binary unpacks itself on first launch
 

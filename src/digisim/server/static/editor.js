@@ -548,12 +548,12 @@ export class Editor {
     this.render();
   }
 
-  // The examples bar, align bar and inspector float over the canvas. A click on
+  // The align bar and inspector float over the canvas. A click on
   // one of them never reaches the canvas, so content fitted underneath is
   // visible but unreachable — exactly what made the bottom rows of a tall
   // circuit unclickable. Each panel declares the edge it is pinned to with
   // data-overlay; ask the DOM how much of each edge it has actually claimed
-  // (the examples bar wraps as the library grows, so measuring beats guessing).
+  // (a bar can wrap, so measuring beats guessing).
   _overlayInsets() {
     const insets = { top: 0, bottom: 0, left: 0, right: 0 };
     const wrap = this.canvas.parentElement;

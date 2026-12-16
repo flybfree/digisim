@@ -98,7 +98,7 @@ export function autoLayout(circuit) {
 // the arithmetic is unit-testable under Node.
 //
 // `insets` are screen-space pixels already claimed at each edge of the canvas
-// by floating panels (the examples bar, the align bar, the inspector). Content
+// by floating panels (the align bar, the inspector). Content
 // is fitted into what is left, not the full canvas, because a click on a panel
 // never reaches the canvas underneath: anything parked there would be visible
 // but unreachable.

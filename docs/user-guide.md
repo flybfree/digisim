@@ -104,16 +104,11 @@ pins. Unconnected inputs read low.
 - **Quit** (top right): stops the digisim program. Closing the browser tab does
   not, and the Windows binary has no window of its own to close. The autosaved
   circuit comes back on the next launch. The button is absent under a bare `uvicorn`.
-- **Examples** (bottom of canvas): half adder, SR latch, ripple counter,
-  4-bit register, 4-bit adder, full adder, 4-bit ripple adder (built from
-  subcircuits), DMUX router, 4-bit ALU, 4-bit
-  comparator, barrel shifter, universal shift register, 7-segment decoder.
-  With thirteen of them the bar wraps to two rows, so it collapses: click
-  **▸ Examples** (anywhere on the text, or press **Alt+E**) and it shrinks to a
-  small pill, giving back about 30px of canvas — press **Fit** afterwards and
-  the circuit is drawn larger into the reclaimed space. The collapsed list also
-  leaves the `Tab` order. Your choice is remembered per browser; the bar starts
-  expanded for first-time visitors, so the examples stay discoverable.
+- **Examples** (title bar, or **Alt+E**): opens a menu of half adder, SR latch,
+  ripple counter, 4-bit register, 4-bit adder, full adder, 4-bit ripple adder
+  (built from subcircuits), DMUX router, 4-bit ALU, 4-bit comparator, barrel
+  shifter, universal shift register and 7-segment decoder. It takes no canvas
+  room; picking one, pressing **Esc** or clicking elsewhere closes it.
 
 The **universal shift register** takes two `Mode` bits:
 
@@ -337,7 +332,7 @@ instance wired to a port that no longer exists.
 | `Shift+F` | fit the whole circuit in the canvas |
 | `Alt+W` | expand / restore the bottom panel |
 | `Alt+B` | hide / show the bottom panels |
-| `Alt+E` | collapse / show the examples bar |
+| `Alt+E` | open / close the examples menu |
 | `Ctrl+wheel` over the waveform | zoom rows (plain wheel zooms time) |
 | double-click sub instance | edit its definition |
 

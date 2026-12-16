@@ -192,7 +192,7 @@ test("render() runs without throwing in both gate styles (wiring armed)", () => 
 });
 
 // -- fitting around the floating panels ---------------------------------------
-// The examples bar floats over the canvas and swallows clicks, so content must
+// A floating bar swallows clicks, so content must
 // never be fitted underneath it: that is how the lower rows of a tall circuit
 // became unclickable.
 
@@ -221,7 +221,7 @@ const tallCircuit = () => ({
   wires: [],
 });
 
-test("fitToContent keeps content clear of the examples bar", () => {
+test("fitToContent keeps content clear of a bottom overlay", () => {
   const ed = editorWithBar(tallCircuit());
   ed.fitToContent();
   const rect = ed.compRect(ed.circuit.components[1]);
